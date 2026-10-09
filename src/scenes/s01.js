@@ -10,7 +10,7 @@ import { runsPlane, placeInk } from '../type3d.js';
 import { drawPoster, loadPosterFonts, PW, PH, POSTER_COUNT } from '../posters.js';
 
 const MARGIN = 40, GAP = 26, TRACK = -0.035;
-export const CUT = 0.4, HITS = [1.0, 1.3, 1.6], DOT = 1.8;
+export const CUT = 0.4, HITS = [0.9, 1.25, 1.95], DOT = 2.15;
 const FR = 1 / 30;
 
 // Poster slots: frame-px centre, depth (negative = further), tilt, scale.
