@@ -195,3 +195,11 @@ export function makeNoise(seed = 1) {
     return s / tot;
   };
 }
+
+// Shot list helper: returns { i, k, q } — cut index, seconds into the cut, 0..1 progress.
+export function shotAt(t, cuts, end) {
+  let i = 0;
+  while (i + 1 < cuts.length && t >= cuts[i + 1]) i++;
+  const t0 = cuts[i], t1 = cuts[i + 1] ?? end;
+  return { i, k: t - t0, q: clamp((t - t0) / (t1 - t0)) };
+}

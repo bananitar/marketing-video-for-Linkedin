@@ -20,7 +20,11 @@ export default {
     }
     const lt = t - T0;
     paintScreens(set.room.shell, t);
-    cctvShot(ctx, set, { label: 'CAM01', t, frame });
+    const second = t >= 35.6;
+    if (!second) { set.cam.position.set(360, 315, 322); set.cam.lookAt(-30, 118, -40); }
+    else { set.cam.position.set(-350, 305, 315); set.cam.lookAt(40, 60, -40); }
+    set.cam.updateMatrixWorld();
+    cctvShot(ctx, set, { label: second ? 'CAM04' : 'CAM01', t, frame });
     const run = [ital('It just had supervision.', C.white)];
     const s = fitRuns(run, W - 100, -0.005);
     const m = measureRuns(run, s, -0.005);

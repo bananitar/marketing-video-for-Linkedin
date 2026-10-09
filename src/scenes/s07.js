@@ -2,7 +2,7 @@
 // Side-on, slow push-in. The machine has sputtered to a stop, tray empty.
 // The glossy pink "taste." comes down from above on a cable, swinging gently
 // into the open hopper, wobbling like jelly.
-import { makeNoise, F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
+import { shotAt, makeNoise, F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot, puffyGlyph, glossyPink } from '../gl.js';
 import { buildRoom, scatterSpheres, paintScreens, A, P, MACHINE, mat } from '../room/room.js';
@@ -148,8 +148,10 @@ export default {
     const cam = set.cam;
     // From beyond the right wall (its plane is invisible from behind).
     // Macro on the bag above the hopper; slow push-in, slightly below, looking up.
-    cam.position.set(470 - 30 * p, A.hopperTop.y + 10, MACHINE.z + 20);
-    cam.lookAt(0, A.hopperTop.y + 30, MACHINE.z + 6);
+    const sh = shotAt(t, [24, 25.6, 27.4], 29), q = sh.q;
+    if (sh.i === 0) { cam.position.set(700 - 40 * q, 190, MACHINE.z + 70 - 30 * q); cam.lookAt(0, 175, MACHINE.z + 20); }
+    else if (sh.i === 1) { cam.position.set(470 - 50 * q, A.hopperTop.y + 10, MACHINE.z + 20 + 30 * q); cam.lookAt(0, A.hopperTop.y + 30, MACHINE.z + 6); }
+    else { cam.position.set(250 - 30 * q, A.hopperTop.y - 25, MACHINE.z + 200 - 20 * q); cam.lookAt(0, A.hopperTop.y + 60, MACHINE.z); }
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00006, maxblur: 0.012 }), 0, 0, W, H);

@@ -3,7 +3,7 @@
 // the approved receipt hanging inside behind glass. The line is printed on the
 // box frame. As "approved" lands, the red-orange stamp slams onto the screen.
 // Fonts: Anton on the box, Space Mono on the receipt.
-import { W, H, ease, prog, grain, vignette } from '../lib.js';
+import { shotAt, W, H, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderShot, envMap } from '../gl.js';
@@ -118,8 +118,10 @@ export default {
     const lt = t - T0, p = lt / 4;
     const jolt = stampJolt(t, STAMP_AT);
     const cam = set.cam;
-    cam.position.set(46 - 30 * p, 14 - 6 * p, 420 - 30 * p - jolt * 8);
-    cam.lookAt(0, -2, 0);
+    const sh = shotAt(t, [11, 12.2, 13.6], 15), q = sh.q;
+    if (sh.i === 0) { cam.position.set(46 - 30 * q, 14 - 6 * q, 470 - 60 * q); cam.lookAt(0, -2, 0); }
+    else if (sh.i === 1) { cam.position.set(110 - 40 * q, 34 - 8 * q, 250 - 25 * q - jolt * 8); cam.lookAt(0, 4, 0); }
+    else { cam.position.set(-150 + 40 * q, -95 + 10 * q, 250 - 20 * q); cam.lookAt(0, 6, 0); }
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.length() - 4, aperture: 0.000012, maxblur: 0.006 }), 0, 0, W, H);

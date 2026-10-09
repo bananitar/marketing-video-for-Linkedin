@@ -1,7 +1,7 @@
 // 2 — "Everyone's saying it. And they're right."
 // Hard cut to CAM01, high corner, locked off: the room in full colour, the
 // machine dropping grey spheres onto the glossy floor.
-import { W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog } from '../lib.js';
+import { shotAt, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog } from '../lib.js';
 import * as THREE from 'three';
 import { buildRoom, scatterSpheres, sphereMat, paintScreens, A, P } from '../room/room.js';
 import { meltedGeometry } from '../sets/kit.js';
@@ -37,7 +37,11 @@ export default {
     const k = (lt % 1.1);
     falling.position.set(A.chuteLip.x - 6, Math.max(10, A.chuteLip.y + 4 - 0.5 * 980 * k * k * 0.25), A.chuteLip.z + 60 * k);
     paintScreens(set.room.shell, t);
-    cctvShot(ctx, set, { label: 'CAM01', t, frame });
+    const sh = shotAt(t, [3, 4.4], 6);
+    if (sh.i === 0) { set.cam.position.set(360, 315, 322); set.cam.lookAt(-30, 118, -40); }
+    else { set.cam.position.set(-345, 70, 310); set.cam.lookAt(20, 120, -60); }
+    set.cam.updateMatrixWorld();
+    cctvShot(ctx, set, { label: sh.i === 0 ? 'CAM01' : 'CAM03', t, frame });
 
     // Type, floated in front of the feed.
     const TR = -0.035, M = 48;

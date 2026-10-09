@@ -2,15 +2,16 @@
 // The door swings open and grey spheres roll out across the glossy floor toward
 // a camera sitting low on the floor. Light from the corridor beyond throws long
 // shadows at the lens. Orange type: Inter Tight Black + Newsreader Italic.
-import { W, H, C, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
+import { shotAt, W, H, C, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot } from '../gl.js';
 import { buildRoom, sphereMat, paintScreens, ROOM, DOOR, P } from '../room/room.js';
 import { meltedGeometry } from '../sets/kit.js';
+import { cctvShot } from '../room/cctv.js';
 
 const T0 = 20;
 export const OPEN_AT = 20.35;
-let set, balls;
+let set, balls, flood;
 
 function build() {
   const room = buildRoom();
@@ -78,6 +79,7 @@ function build() {
   pts.forEach((p, i) => { m4.makeTranslation(p[0], p[2], p[1]); inst.setMatrixAt(i, m4); });
   inst.castShadow = inst.receiveShadow = true;
   room.scene.add(inst);
+  const melted = [];
   // Melted ones in the mix.
   for (let i = 0; i < 12; i++) {
     const u = 0.15 + r() * 0.8;
@@ -87,8 +89,10 @@ function build() {
     m.rotation.y = r() * 6;
     m.castShadow = m.receiveShadow = true;
     room.scene.add(m);
+    melted.push(m);
   }
   balls = inst;
+  flood = { pts, melted, homes: melted.map((m) => m.position.clone()) };
 }
 
 export default {
@@ -102,16 +106,47 @@ export default {
     const k = prog(t, OPEN_AT, OPEN_AT + 0.55);
     set.room.shell.hinge.rotation.y = 1.45 * ease.outBack(k, 1.4);
 
-    // Camera: low on the floor, facing the door; slow push-in, slight tilt.
+    // The flood: everything outside the corridor bursts out of the doorway on an
+    // arc after the door opens; nearer the door leaves first.
+    const src = new THREE.Vector3(ROOM.x0 - 10, 90, DOOR.z);
+    const since = t - OPEN_AT - 0.12;
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+    const place = (fx, fy, fz, i) => {
+      if (fx < ROOM.x0 + 4) return v.set(fx, fy, fz);           // still in the corridor
+      const d = Math.hypot(fx - src.x, fz - src.z);
+      const delay = d / 900 + ((i * 37) % 11) * 0.012, dur = 0.35 + d / 1400;
+      const e = Math.max(0, Math.min(1, (since - delay) / dur));
+      if (e <= 0) return null;
+      const ee = 1 - (1 - e) * (1 - e);
+      v.set(src.x + (fx - src.x) * ee, src.y + (fy - src.y) * ee + 70 * Math.sin(Math.PI * e) * (1 - fy / 300), src.z + (fz - src.z) * ee);
+      // a small bounce on landing
+      if (e >= 1 && fy < 14) v.y += Math.abs(Math.sin((since - delay - dur) * 14)) * 8 * Math.exp(-(since - delay - dur) * 6);
+      return v;
+    };
+    flood.pts.forEach((pt, i) => {
+      const q = place(pt[0], pt[2], pt[1], i);
+      if (!q) m4.makeScale(0, 0, 0); else m4.makeTranslation(q.x, q.y, q.z);
+      balls.setMatrixAt(i, m4);
+    });
+    balls.instanceMatrix.needsUpdate = true;
+    flood.melted.forEach((m, i) => { const h = flood.homes[i]; const q = place(h.x, h.y, h.z, i + 500); m.visible = !!q; if (q) m.position.copy(q); });
+
+    // Cuts: floor cam at the door -> CAM02 security corner -> low tracking shot.
     const cam = set.cam;
-    cam.position.set(250 - 30 * p, 40, 335 - 26 * p);
-    cam.lookAt(ROOM.x0, 62 - 6 * p, DOOR.z + 6);
-    cam.updateMatrixWorld();
-    const focus = cam.position.distanceTo(new THREE.Vector3(-150, 10, 190));
+    const sh = shotAt(t, [20, 21.5, 22.8], 24), q = sh.q;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus, aperture: 0.000028, maxblur: 0.012 }), 0, 0, W, H);
-    vignette(ctx, 0.28);
-    grain(ctx, frame, 0.05);
+    if (sh.i === 1) {
+      cam.position.set(330, 312, 320); cam.lookAt(-330, 30, 40); cam.updateMatrixWorld();
+      cctvShot(ctx, set, { label: 'CAM02', t, frame });
+    } else {
+      if (sh.i === 0) { cam.position.set(250 - 40 * q, 40, 335 - 30 * q); cam.lookAt(ROOM.x0, 62 - 6 * q, DOOR.z + 6); }
+      else { cam.position.set(210 - 150 * q, 22, 285); cam.lookAt(-230, 34, 70 + 40 * q); }
+      cam.updateMatrixWorld();
+      const focus = cam.position.distanceTo(new THREE.Vector3(-150, 10, 190));
+      ctx.drawImage(renderShot(set, { focus, aperture: 0.000028, maxblur: 0.012 }), 0, 0, W, H);
+      vignette(ctx, 0.28);
+      grain(ctx, frame, 0.05);
+    }
 
     // Orange type: first sentence slams in, the second arrives a beat late.
     const TR = -0.018, M = 46, O = C.orange;

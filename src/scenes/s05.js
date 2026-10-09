@@ -2,7 +2,7 @@
 // Orange poster: the machine on an orange seamless, huge white type wrapped on
 // a curved band behind it, tech guide lines and micro labels.
 // Fonts: Anton (wrapped), Inter Tight + Newsreader Italic (bottom), Space Mono (micro).
-import { W, H, C, F, font, fitRuns, measureRuns, drawRuns, grot, news, ease, prog, grain } from '../lib.js';
+import { shotAt, W, H, C, F, font, fitRuns, measureRuns, drawRuns, grot, news, ease, prog, grain } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot, envMap } from '../gl.js';
 import { buildMachine, MACHINE, P } from '../room/room.js';
@@ -98,8 +98,10 @@ export default {
     set.machine.leds.forEach((l, i) => { l.visible = Math.floor(t * 4 + i * 1.7) % 3 !== 0; });
     band.rotation.y = -0.06 + 0.12 * ease.inOutCubic(p); // the type slides around the machine
     const cam = set.cam;
-    cam.position.set(30 - 40 * p, 70, 1250 - 60 * p);  // slight low angle, slow push-in
-    cam.lookAt(0, 150, 0);
+    const sh = shotAt(t, [15, 16.6, 18.3], 20), q = sh.q;
+    if (sh.i === 0) { cam.position.set(30 - 40 * q, 70, 1250 - 90 * q); cam.lookAt(0, 150, 0); }
+    else if (sh.i === 1) { const a = -0.55 + 0.35 * q; cam.position.set(Math.sin(a) * 900, 18, Math.cos(a) * 900); cam.lookAt(0, 210, 0); }
+    else { cam.position.set(-120 + 50 * q, 120, 470 - 50 * q); cam.lookAt(-20, 110, 0); }
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.length(), aperture: 0, maxblur: 0.006 }), 0, 0, W, H);

@@ -284,10 +284,13 @@ export default {
     if (!wall) { feeds = buildFeeds(); wall = buildWall(); }
     const lt = t - T0;
     // Paint every monitor (each feed is its own live render).
+    const tf = Math.floor(t * 10) / 10;
+    const fresh = tf !== wall.lastTf; wall.lastTf = tf;
     const cache = new Map();
     for (const m of monitors) {
       const key = `${m.feed.label}|${m.fw}`;
-      if (!cache.has(key)) { drawFeed(m.feed, m.fw, m.fh, t, m.canvas); cache.set(key, m.canvas); }
+      if (!fresh) continue;
+      if (!cache.has(key)) { drawFeed(m.feed, m.fw, m.fh, tf, m.canvas); cache.set(key, m.canvas); }
       else m.canvas.getContext('2d').drawImage(cache.get(key), 0, 0);
       m.tex.needsUpdate = true;
     }
