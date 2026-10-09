@@ -120,7 +120,7 @@ export default {
     const cam = set.cam;
     const sh = shotAt(t, [11, 12.2, 13.6], 15), q = sh.q;
     if (sh.i === 0) { cam.position.set(46 - 30 * q, 14 - 6 * q, 470 - 60 * q); cam.lookAt(0, -2, 0); }
-    else if (sh.i === 1) { cam.position.set(110 - 40 * q, 34 - 8 * q, 250 - 25 * q - jolt * 8); cam.lookAt(0, 4, 0); }
+    else if (sh.i === 1) { cam.position.set(120 - 40 * q, 30 - 8 * q, 345 - 25 * q - jolt * 8); cam.lookAt(0, 0, 0); }
     else { cam.position.set(-150 + 40 * q, -95 + 10 * q, 250 - 20 * q); cam.lookAt(0, 6, 0); }
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';

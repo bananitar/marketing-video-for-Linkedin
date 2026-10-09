@@ -28,7 +28,10 @@ def vo(key, anchors, gain=0, tempo=None):
 def sfx(name, at, gain, dur=None):
     clips.append((f'assets/sfx/{name}.mp3', 0, dur, at, gain, None))
 
-# ---- voiceover
+# ---- voiceover (off for now: pass --vo to include it)
+import sys
+WITH_VO = '--vo' in sys.argv
+_n0 = len(clips)
 vo('l01', [(0, 0.9), (1, 1.25), (3, 1.95)], gain=2, tempo=[None, 1.12, None])
 vo('l02', [(0, 3.12), (4, 4.45)])
 vo('l03', [(0, 6.05), (2, 7.65), (4, 9.25)])
@@ -41,6 +44,7 @@ vo('l07', [(0, 24.1), (5, 26.6)])
 vo('l08', [(0, 29.2), (2, 30.5), (5, 31.7)])
 vo('l09', [(0, 34.25)])
 vo('l10', [(0, 37.2)])
+if not WITH_VO: del clips[_n0:]
 
 # ---- line 1: riser into the three impacts, click on the full stop
 sfx('riser', 0.4, -10, dur=0.5)

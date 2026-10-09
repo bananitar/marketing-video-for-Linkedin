@@ -10,6 +10,7 @@ import { runsPlane, placeInk } from '../type3d.js';
 import { drawPoster, loadPosterFonts, PW, PH, POSTER_COUNT } from '../posters.js';
 
 const MARGIN = 40, GAP = 26, TRACK = -0.035;
+export const DOT_POS = { x: 900, y: 900 }; // frame px of the full stop (for the transition)
 export const CUT = 0.4, HITS = [0.9, 1.25, 1.95], DOT = 2.15;
 const FR = 1 / 30;
 
@@ -57,6 +58,7 @@ function build() {
       dot = runsPlane([r.runs[1]], r.size, TRACK, { shadow: false });
       const penX = MARGIN - dm.left + dm.advance, base = y + dm.asc;
       placeInk(dot, penX + pm.left, base - pm.asc, 210);
+      DOT_POS.x = penX + pm.left + pm.width / 2; DOT_POS.y = base - pm.asc / 2;
       const kd = (shot.homeZ - 210) / shot.homeZ;
       dot.position.x *= kd; dot.position.y *= kd; dot.userData.k = kd;
       shot.scene.add(dot);

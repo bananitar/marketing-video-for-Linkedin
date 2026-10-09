@@ -116,7 +116,13 @@ function build() {
   rig.children.forEach((c) => { if (c !== word && c.geometry?.type === 'BoxGeometry') c.visible = false; });
   word.children.forEach((c) => { if (c.geometry?.type === 'CylinderGeometry') c.visible = false; });
   rig.updateMatrixWorld(true);
+  // Size the word so the bagged letters pass through the hopper mouth (~93 cm).
+  const raw = new THREE.Box3().setFromObject(word).getSize(new THREE.Vector3());
+  word.scale.multiplyScalar(66 / Math.max(raw.x, raw.z));
+  rig.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(word);
+  rig.userData.bagBottom = bb.min.y - 14; // bag hangs a little below the letters
+  rig.userData.bagH = bb.max.y - bb.min.y + 50;
   rig.add(plasticBag(bb));
   room.scene.add(rig);
 }
@@ -131,8 +137,10 @@ export default {
 
     // Rig comes down fast, eases to a hover over the hopper, sways a little.
     const e = ease.outCubic(prog(t, T0 + 0.2, DROP_AT));
-    const hover = A.hopperTop.y + (STYLE === 'serif' ? 84 : 56);
-    const y = THREE.MathUtils.lerp(hover + 220, hover, e) - Math.max(0, t - 27.6) * 40;
+    // Hover with the bag just clear of the rim, then lower it into the hopper.
+    const hover = A.hopperTop.y + 6 - rig.userData.bagBottom;
+    const sink = ease.inOutCubic(prog(t, 27.3, 28.5)) * 28; // nestles into the mouth
+    const y = THREE.MathUtils.lerp(hover + 220, hover, e) - sink;
     const sway = Math.sin(lt * 2.4) * 0.03 * (1 - e * 0.5);
     rig.position.set(A.hopperTop.x, y, MACHINE.z);
     rig.rotation.x = sway;
@@ -151,7 +159,7 @@ export default {
     const sh = shotAt(t, [24, 25.6, 27.4], 29), q = sh.q;
     if (sh.i === 0) { cam.position.set(700 - 40 * q, 190, MACHINE.z + 70 - 30 * q); cam.lookAt(0, 175, MACHINE.z + 20); }
     else if (sh.i === 1) { cam.position.set(470 - 50 * q, A.hopperTop.y + 10, MACHINE.z + 20 + 30 * q); cam.lookAt(0, A.hopperTop.y + 30, MACHINE.z + 6); }
-    else { cam.position.set(250 - 30 * q, A.hopperTop.y - 25, MACHINE.z + 200 - 20 * q); cam.lookAt(0, A.hopperTop.y + 60, MACHINE.z); }
+    else { cam.position.set(150 - 20 * q, A.hopperTop.y + 190 - 20 * q, MACHINE.z + 150 - 15 * q); cam.lookAt(0, A.hopperTop.y + 5, MACHINE.z); }
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00006, maxblur: 0.012 }), 0, 0, W, H);

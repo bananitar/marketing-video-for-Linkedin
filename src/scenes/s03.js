@@ -11,10 +11,11 @@ import { meltedGeometry } from '../sets/kit.js';
 import { P } from '../room/room.js';
 
 const CUTS = [6, 7.6, 9.2];
+// Three clearly different shots: low hero, macro orbit, high overhead.
 const CAMS = [
-  { pos: [-90, 24, 430], look: [0, 110, 0] },
-  { pos: [130, 20, 420], look: [0, 115, 0] },
-  { pos: [25, 26, 460], look: [0, 115, 0] },
+  { fn: (q) => ({ pos: [-60 + 50 * q, 34, 520 - 60 * q], look: [0, 80, 0], fov: 30 }) },
+  { fn: (q) => { const a = 0.9 - 0.7 * q; return { pos: [Math.sin(a) * 120, 62, Math.cos(a) * 120], look: [0, 72, 0], fov: 34 }; } },
+  { fn: (q) => { const a = 0.4 + 0.5 * q; return { pos: [Math.sin(a) * 120, 520 - 40 * q, Math.cos(a) * 120], look: [-Math.sin(a) * 170, 40, -Math.cos(a) * 170], fov: 46 }; } },
 ];
 let set;
 
@@ -55,20 +56,20 @@ function build() {
   }
   grass.castShadow = false; grass.receiveShadow = true; scene.add(grass);
 
-  // A smooth, flat-topped rock.
-  let rock = mergeVertices(new THREE.IcosahedronGeometry(80, 12)); const rp = rock.attributes.position, n = makeNoise(4), v = new THREE.Vector3();
-  for (let i = 0; i < rp.count; i++) {
-    v.fromBufferAttribute(rp, i);
-    const k = 1 + (n(v.x / 40 + 3, v.z / 40 + v.y / 60, 3) - 0.5) * 0.35;
-    rp.setXYZ(i, v.x * 1.25 * k, Math.max(-10, v.y * 0.5 * k), v.z * 0.8 * k);
-  }
-  rock.computeVertexNormals();
-  const rockM = new THREE.Mesh(rock, new THREE.MeshStandardMaterial({ color: '#7d7870', roughness: 0.95 }));
-  rockM.position.set(10, 4, -10); rockM.castShadow = rockM.receiveShadow = true; scene.add(rockM);
-
+  // A sculpted travertine plinth: stacked, softly bevelled discs.
+  const stone = new THREE.MeshPhysicalMaterial({ color: '#E7DCCB', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+  const tier = (rTop, rBot, h, y) => {
+    const prof = [new THREE.Vector2(0, 0), new THREE.Vector2(rBot - 2, 0), new THREE.Vector2(rBot, 2), new THREE.Vector2(rTop, h - 2), new THREE.Vector2(rTop - 2, h), new THREE.Vector2(0, h)];
+    const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), stone);
+    m.position.y = y; m.castShadow = m.receiveShadow = true; scene.add(m);
+  };
+  tier(60, 62, 10, 0); tier(44, 46, 34, 10); tier(52, 50, 6, 44);
+  // A glossy pink podium disc on top, like a product display.
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 3, 96), new THREE.MeshPhysicalMaterial({ color: '#F4B6CC', roughness: 0.2, clearcoat: 1 }));
+  disc.position.y = 51.5; disc.castShadow = disc.receiveShadow = true; scene.add(disc);
   // The product: a melted grey sphere, presented like a hero.
   const hero = new THREE.Mesh(meltedGeometry(10, 2026, 0.75), new THREE.MeshStandardMaterial({ color: '#8F8D89', roughness: 0.85 }));
-  hero.scale.setScalar(2.0); hero.position.set(0, 58, -4); hero.castShadow = true;
+  hero.scale.setScalar(2.0); hero.position.set(0, 73, 0); hero.castShadow = true;
   scene.add(hero);
 
   const cam = new THREE.PerspectiveCamera(38, W / H, 2, 6000);
@@ -111,11 +112,12 @@ export default {
   draw(ctx, t, frame) {
     if (!set) build();
     const ci = CUTS.filter((c) => t >= c).length - 1;
-    const lt = t - CUTS[ci], c = CAMS[ci];
-    set.cam.position.set(c.pos[0] + lt * 8, c.pos[1] + lt * 2, c.pos[2] - lt * 14); // slow drift
-    set.cam.lookAt(...c.look); set.cam.updateMatrixWorld();
+    const q = (t - CUTS[ci]) / ((CUTS[ci + 1] ?? 11) - CUTS[ci]);
+    const c = CAMS[ci].fn(q);
+    set.cam.fov = c.fov; set.cam.updateProjectionMatrix();
+    set.cam.position.set(...c.pos); set.cam.lookAt(...c.look); set.cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: 0.00004, maxblur: 0.01 }), 0, 0, W, H);
+    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: ci === 1 ? 0.00025 : 0.00006, maxblur: 0.014 }), 0, 0, W, H);
 
     const ink = P.burgundy;
     ctx.save();
