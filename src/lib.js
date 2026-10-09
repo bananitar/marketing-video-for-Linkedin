@@ -167,3 +167,25 @@ export function drawWithShadow(ctx, img, { dx = 0, dy = 24, blur = 18, alpha = 0
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, W, H);
 }
+
+// Smooth 2D value noise (deterministic), ~[0,1]. Octaves add detail.
+export function makeNoise(seed = 1) {
+  const r = rng(seed);
+  const N = 256, perm = new Uint8Array(N * 2), val = new Float32Array(N);
+  for (let i = 0; i < N; i++) { perm[i] = i; val[i] = r(); }
+  for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  for (let i = 0; i < N; i++) perm[i + N] = perm[i];
+  const sm = (t) => t * t * (3 - 2 * t);
+  const n2 = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const a = val[perm[(xi & 255) + perm[yi & 255]]], b = val[perm[((xi + 1) & 255) + perm[yi & 255]]];
+    const c = val[perm[(xi & 255) + perm[(yi + 1) & 255]]], d = val[perm[((xi + 1) & 255) + perm[(yi + 1) & 255]]];
+    const u = sm(xf), v = sm(yf);
+    return lerp(lerp(a, b, u), lerp(c, d, u), v);
+  };
+  return (x, y, oct = 1) => {
+    let s = 0, amp = 1, f = 1, tot = 0;
+    for (let o = 0; o < oct; o++) { s += n2(x * f, y * f) * amp; tot += amp; amp *= 0.5; f *= 2; }
+    return s / tot;
+  };
+}

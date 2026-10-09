@@ -2,6 +2,10 @@
 // and the abstract 3D objects (inflated letters, chrome, coils, spheres).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { W, H, F, rng } from './lib.js';
 
 export { THREE };
@@ -19,8 +23,10 @@ renderer.setPixelRatio(1);
 renderer.setSize(W * SS, H * SS, false);
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMapping = THREE.NoToneMapping; // keep flat brand colours exact
 renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.VSMShadowMap;
 
 // Camera where 1 world unit == 1 output pixel on the z=0 plane.
 // World origin is the frame centre, +y up.
@@ -34,6 +40,105 @@ export const px = (x, y) => [x - W / 2, H / 2 - y];
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 export const envMap = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+
+// ---------------------------------------------------------------------------
+// Shots: every frame is a small 3D set — backdrop, type planes, objects —
+// lit by one key light from the upper left that casts soft shadows.
+// ---------------------------------------------------------------------------
+export function makeShot({ fov = 22, bg = '#000', shadow = 0.22, lightDir = [-0.55, 0.75, 1], soft = 10 } = {}) {
+  const scene = new THREE.Scene();
+  scene.environment = envMap;
+  scene.background = new THREE.Color(bg);
+  const cam = pixelCamera(fov);
+  const homeZ = cam.position.z;
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.position.set(...lightDir).multiplyScalar(2000);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -1500, right: 1500, top: 1500, bottom: -1500, near: 100, far: 6000 });
+  key.shadow.radius = soft;
+  key.shadow.blurSamples = 16;
+  key.shadow.bias = -0.0004;
+  scene.add(key, key.target);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+  fill.position.set(0.8, -0.3, 0.5);
+  scene.add(fill);
+
+  // Flat, exact-colour backdrop with a shadow-catcher laid over it.
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(bg), toneMapped: false }));
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.ShadowMaterial({ opacity: shadow }));
+  catcher.position.z = 0.5;
+  catcher.receiveShadow = true;
+  scene.add(back, catcher);
+
+  // Place the camera: orbit around `target` (pixel-space x,y and world z).
+  const aim = (target = [0, 0, 0], { yaw = 0, pitch = 0, roll = 0, dist = homeZ } = {}) => {
+    const t = new THREE.Vector3(...target);
+    const y = THREE.MathUtils.degToRad(yaw), p = THREE.MathUtils.degToRad(pitch);
+    cam.position.set(t.x + Math.sin(y) * Math.cos(p) * dist, t.y + Math.sin(p) * dist, t.z + Math.cos(y) * Math.cos(p) * dist);
+    cam.up.set(Math.sin(THREE.MathUtils.degToRad(roll)), Math.cos(THREE.MathUtils.degToRad(roll)), 0);
+    cam.lookAt(t);
+  };
+  return { scene, cam, key, back, catcher, homeZ, aim };
+}
+
+// A plane carrying a line of typography. Positioned by its ink box:
+// mesh.userData = { left, top, width, height } in px at scale 1.
+export function textPlane(drawFn, w, h, { res = 2, shadow = true } = {}) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * res); c.height = Math.ceil(h * res);
+  const g = c.getContext('2d');
+  g.scale(res, res);
+  drawFn(g);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  if (shadow) {
+    mesh.castShadow = true;
+    mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 });
+  }
+  mesh.userData.canvas = c;
+  mesh.userData.redraw = (fn) => { g.clearRect(0, 0, w, h); fn(g); tex.needsUpdate = true; };
+  return mesh;
+}
+
+// Place a plane so its top-left corner sits at frame pixel (x, y) at depth z.
+export function placeTL(mesh, x, y, z = 0) {
+  const { width, height } = mesh.geometry.parameters;
+  const [wx, wy] = px(x + width / 2, y + height / 2);
+  mesh.position.set(wx, wy, z);
+  return mesh;
+}
+
+let composer, renderPass, bokeh;
+function ensureComposer() {
+  if (composer) return;
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(1);
+  composer.setSize(W * SS, H * SS);
+  renderPass = new RenderPass(new THREE.Scene(), pixelCamera());
+  bokeh = new BokehPass(new THREE.Scene(), pixelCamera(), { focus: 3000, aperture: 0, maxblur: 0.01 });
+  composer.addPass(renderPass);
+  composer.addPass(bokeh);
+  composer.addPass(new OutputPass());
+}
+
+// Render a shot with depth of field. focus = world distance from camera.
+export function renderShot(shot, { focus, aperture = 0, maxblur = 0.008 } = {}) {
+  ensureComposer();
+  renderPass.scene = shot.scene; renderPass.camera = shot.cam;
+  bokeh.scene = shot.scene; bokeh.camera = shot.cam;
+  bokeh.enabled = aperture > 0;
+  bokeh.uniforms.focus.value = focus ?? shot.cam.position.length();
+  bokeh.uniforms.aperture.value = aperture;
+  bokeh.uniforms.maxblur.value = maxblur;
+  composer.render();
+  return glCanvas;
+}
 
 export function studioScene() {
   const scene = new THREE.Scene();
@@ -230,15 +335,15 @@ export function puffyGlyph(ch, size, { swell = 0.06, depth = 0.55, step = 2 } = 
 
 export function glossyPink() {
   return new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#F07AB6'),
+    color: new THREE.Color('#E2509A'),
     roughness: 0.2,
     metalness: 0.0,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
-    sheen: 0.6,
+    sheen: 0.25,
     sheenColor: new THREE.Color('#FFD1E8'),
     sheenRoughness: 0.4,
-    envMapIntensity: 1.15,
+    envMapIntensity: 0.7,
   });
 }
 
