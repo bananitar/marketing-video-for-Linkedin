@@ -2,9 +2,10 @@
 // The machine now produces glossy, colourful shapes. One continuous pull-back
 // until the room is a single screen in a wall of security monitors, each showing
 // a different camera feed from the video, all still moving.
-import { W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
+import { W, H, C, sans, ital, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { renderShot, envMap, puffyGlyph, glossyPink } from '../gl.js';
 import { buildRoom, scatterSpheres, sphereMat, glossyShape, paintScreens, A, P, MACHINE, ROOM, mat } from '../room/room.js';
 import { meltedGeometry } from '../sets/kit.js';
@@ -139,7 +140,7 @@ function drawFeed(f, w, h, t, canvas) {
 // ---------- the monitor wall ----------
 function buildWall() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(P.burgundy);
+  scene.background = new THREE.Color(P.pink);
   scene.environment = envMap;
   scene.environmentIntensity = 0.35;
   const key = new THREE.DirectionalLight(0xfff0e6, 1.0);
@@ -151,13 +152,13 @@ function buildWall() {
   scene.add(key);
   scene.add(new THREE.HemisphereLight(0xffe6e6, 0x3a0c18, 0.5));
 
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(2000, 1400), mat.matte(P.burgundy, 0.85));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(2000, 1400), mat.matte(P.pink, 0.92));
   back.receiveShadow = true;
   scene.add(back);
   // Rack frame behind the monitors: dusty pink panel.
   const gridW = COLS * (SCR_W + BEZ * 2) + (COLS - 1) * GAP;
   const gridH = ROWS * (SCR_H + BEZ * 2) + (ROWS - 1) * GAP;
-  const rack = new THREE.Mesh(new RoundedBoxGeometry(gridW + 26, gridH + 26, 6, 4, 3), mat.matte(P.pinkDeep, 0.8));
+  const rack = new THREE.Mesh(new RoundedBoxGeometry(gridW + 26, gridH + 26, 6, 4, 3), mat.matte(P.burgundy, 0.7));
   rack.userData.rack = true;
   rack.position.set(0, 0, 3); rack.receiveShadow = rack.castShadow = true;
   scene.add(rack);
@@ -198,22 +199,81 @@ function buildWall() {
     if (used.has(`${c},${r}`)) continue;
     addMonitor(x0 + c * (cellW + GAP), y0 - r * (cellH + GAP), SCR_W, SCR_H, feeds[1 + ((r * 3 + c * 5 + k++) % (feeds.length - 1))]);
   }
-  // Foreground: the edge of a control desk, cream with ice-blue keys.
+  // The booth around the wall: glossy burgundy floor, pink side walls,
+  // a strip light, a desk with a keyboard, a lamp and a mug, an empty chair.
+  const FY = -165; // floor height relative to the monitor-wall centre
+  const mirror = new Reflector(new THREE.PlaneGeometry(700, 800), { textureWidth: 1024, textureHeight: 1024, color: 0x3e3e3e, clipBias: 0.003 });
+  mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, FY, 380);
+  scene.add(mirror);
+  const lacquer = new THREE.Mesh(new THREE.PlaneGeometry(700, 800), new THREE.MeshPhysicalMaterial({ color: new THREE.Color(P.burgundy), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.86 }));
+  lacquer.rotation.x = -Math.PI / 2; lacquer.position.set(0, FY + 0.3, 380); lacquer.receiveShadow = true;
+  scene.add(lacquer);
+  for (const sx of [-1, 1]) {
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(800, 330), mat.matte(P.pinkDeep, 0.95));
+    side.rotation.y = -sx * Math.PI / 2; side.position.set(sx * 300, FY + 165, 380); side.receiveShadow = true;
+    scene.add(side);
+  }
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(700, 800), mat.matte(P.cream, 0.95));
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, FY + 330, 380);
+  scene.add(ceil);
+  const tube = new THREE.Mesh(new THREE.BoxGeometry(14, 3, 200), mat.emissive('#FFFBF2'));
+  tube.position.set(0, FY + 326, 140); // (kept off: reads as a stray beam from this angle)
+  const glow = new THREE.PointLight(0xfff4ea, 2600, 700, 1.4); glow.position.set(0, FY + 290, 260); scene.add(glow);
+
   const desk = new THREE.Group();
-  const top = new THREE.Mesh(new RoundedBoxGeometry(520, 10, 90, 4, 4), mat.plastic(P.cream, 0.5));
-  top.castShadow = top.receiveShadow = true;
-  desk.add(top);
+  const top = new THREE.Mesh(new RoundedBoxGeometry(340, 6, 84, 4, 2.5), mat.plastic(P.cream, 0.5));
+  top.position.y = 76; top.castShadow = top.receiveShadow = true; desk.add(top);
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Mesh(new RoundedBoxGeometry(6, 74, 70, 2, 2), mat.plastic(P.cream, 0.5));
+    leg.position.set(sx * 160, 37, 0); leg.castShadow = true; desk.add(leg);
+  }
   const kr = rng(3);
-  for (let i = 0; i < 26; i++) {
-    const key2 = new THREE.Mesh(new RoundedBoxGeometry(9, 3, 7, 2, 1), mat.plastic(i % 7 === 0 ? P.orange : P.ice, 0.4));
-    key2.position.set(-150 + (i % 13) * 23 + kr() * 2, 6, -18 + Math.floor(i / 13) * 14);
-    key2.castShadow = true;
+  const kb = new THREE.Mesh(new RoundedBoxGeometry(92, 4, 30, 3, 1.5), mat.plastic(P.iceDeep, 0.45));
+  kb.position.set(-10, 81, 8); kb.castShadow = true; desk.add(kb);
+  for (let i = 0; i < 28; i++) {
+    const key2 = new THREE.Mesh(new RoundedBoxGeometry(5.6, 2, 5.6, 2, 0.8), mat.plastic(i % 9 === 0 ? P.orange : P.ice, 0.4));
+    key2.position.set(-50 + (i % 14) * 6.3 + kr() * 0.3, 83.5, 1 + Math.floor(i / 14) * 7);
     desk.add(key2);
   }
-  desk.position.set(0, -gridH / 2 - 120, 230);
-  desk.rotation.x = 0.35;
+  // Lamp: red-orange, bent arm, glowing shade.
+  const lamp = new THREE.Group();
+  const lm = mat.gloss(P.orange, 0.3);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(9, 10, 3, 32), lm); base.position.y = 80.5; lamp.add(base);
+  const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 42, 12), lm); arm1.position.set(0, 100, 0); arm1.rotation.z = 0.35; lamp.add(arm1);
+  const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 34, 12), lm); arm2.position.set(-14, 124, 0); arm2.rotation.z = -1.1; lamp.add(arm2);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(9, 14, 32, 1, true), new THREE.MeshPhysicalMaterial({ color: new THREE.Color(P.orange), roughness: 0.3, clearcoat: 1, side: THREE.DoubleSide }));
+  shade.position.set(-30, 124, 0); shade.rotation.z = 2.3; lamp.add(shade);
+  const bulb = new THREE.PointLight(0xffb27a, 900, 160, 1.6); bulb.position.set(-34, 118, 0); lamp.add(bulb);
+  lamp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  lamp.position.set(130, 0, -10);
+  desk.add(lamp);
+  // Mug.
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.2, 10, 32), mat.plastic(P.cream, 0.4));
+  mug.position.set(-120, 84, 12); mug.castShadow = true; desk.add(mug);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.8, 10, 20), mat.plastic(P.cream, 0.4));
+  handle.position.set(-115, 84, 12); desk.add(handle);
+  desk.position.set(0, FY, 150);
   scene.add(desk);
-  const camW = new THREE.PerspectiveCamera(30, W / H, 5, 6000);
+
+  // An empty office chair, pushed back from the desk.
+  const chair = new THREE.Group();
+  const cm = mat.plastic(P.burgundy, 0.5), chromeM = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.2 });
+  const seat = new THREE.Mesh(new RoundedBoxGeometry(50, 9, 48, 4, 4), cm); seat.position.y = 50; chair.add(seat);
+  const backr = new THREE.Mesh(new RoundedBoxGeometry(48, 54, 7, 4, 3.5), cm); backr.position.set(0, 88, 24); backr.rotation.x = -0.12; chair.add(backr);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 38, 16), chromeM); post.position.y = 28; chair.add(post);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(30, 3, 4), chromeM);
+    spoke.position.set(Math.cos(a) * 15, 8, Math.sin(a) * 15); spoke.rotation.y = -a; chair.add(spoke);
+    const caster = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), mat.plastic('#2a2526', 0.5));
+    caster.position.set(Math.cos(a) * 29, 3.2, Math.sin(a) * 29); chair.add(caster);
+  }
+  chair.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  chair.position.set(40, FY, 290);
+  chair.rotation.y = 0.5;
+  scene.add(chair);
+
+  const camW = new THREE.PerspectiveCamera(46, W / H, 5, 6000);
   return { scene, cam: camW, gridW, gridH, heroCx, heroCy };
 }
 
@@ -233,21 +293,22 @@ export default {
     }
     // One continuous pull-back from the hero screen to the whole wall (slowed).
     const p = ease.inOutCubic(prog(lt, 0.4, 4.2));
-    const near = 120, far = 800;
-    const d = near + (far - near) * p;
-    const cx = THREE.MathUtils.lerp(wall.heroCx, 0, p), cy = THREE.MathUtils.lerp(wall.heroCy, -30, p);
-    wall.cam.position.set(cx + 18 * p, cy - 20 * p, d);
-    wall.cam.lookAt(cx, cy + 6 * p, 0);
+    // From the hero screen back to a wide shot of the whole security room.
+    const from = new THREE.Vector3(wall.heroCx, wall.heroCy, 120), to = new THREE.Vector3(70, -20, 585);
+    const lookFrom = new THREE.Vector3(wall.heroCx, wall.heroCy, 0), lookTo = new THREE.Vector3(-10, -38, 0);
+    wall.cam.position.lerpVectors(from, to, p);
+    wall.cam.lookAt(new THREE.Vector3().lerpVectors(lookFrom, lookTo, p));
+    const d = wall.cam.position.z;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot({ scene: wall.scene, cam: wall.cam }, { focus: d - 12, aperture: 0.00003, maxblur: 0.008 }), 0, 0, W, H);
+    ctx.drawImage(renderShot({ scene: wall.scene, cam: wall.cam }, { focus: d - 30, aperture: 0.000022, maxblur: 0.008 }), 0, 0, W, H);
     vignette(ctx, 0.3);
     grain(ctx, frame, 0.05);
 
     // Type, floated in front of the wall.
-    const TR = -0.035, M = 46;
-    const a = [sans('This video?', C.white)];
-    const b = [sans('Made with AI.', C.white)];
-    const c = [ital('Every frame.', C.white, { tracking: -0.01 })];
+    const TR = -0.018, M = 46, O = C.orange;
+    const a = [grot('This video?', O)];
+    const b = [grot('Made with AI.', O)];
+    const c = [news('Every frame.', O, { tracking: -0.01 })];
     const sa = fitRuns(a, W - M * 2, TR), sb = fitRuns(b, W - M * 2, TR), sc = fitRuns(c, W * 0.7, -0.01);
     const rows = [
       { runs: a, s: sa, at: 0.15 }, { runs: b, s: sb, at: 1.5 }, { runs: c, s: sc, at: 2.7, tr: -0.01 },

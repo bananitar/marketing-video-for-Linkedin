@@ -20,6 +20,8 @@ export const F = {
   sans: 'Archivo Black',
   serif: 'Instrument Serif',
   mono: 'Space Mono',
+  grot: 'Inter Tight',
+  news: 'Newsreader',
 };
 
 export async function loadFonts() {
@@ -29,6 +31,8 @@ export async function loadFonts() {
     new FontFace(F.serif, 'url(/assets/fonts/instrument-serif-latin-400-italic.woff2)', { style: 'italic' }),
     new FontFace(F.mono, 'url(/assets/fonts/space-mono-latin-400-normal.woff2)'),
     new FontFace(F.mono, 'url(/assets/fonts/space-mono-latin-700-normal.woff2)', { weight: '700' }),
+    new FontFace(F.grot, 'url(/assets/fonts/inter-tight-latin-900-normal.woff2)', { weight: '900' }),
+    new FontFace(F.news, 'url(/assets/fonts/newsreader-latin-400-italic.woff2)', { style: 'italic' }),
   ];
   for (const f of faces) document.fonts.add(await f.load());
 }
@@ -111,6 +115,8 @@ export function drawRuns(ctx, runs, size, x, y, tracking = 0) {
 export const sans = (text, color, o = {}) => ({ text, color, family: F.sans, ...o });
 export const ital = (text, color, o = {}) => ({ text, color, family: F.serif, italic: true, ...o });
 export const mono = (text, color, o = {}) => ({ text, color, family: F.mono, ...o });
+export const grot = (text, color, o = {}) => ({ text, color, family: F.grot, weight: 900, ...o });
+export const news = (text, color, o = {}) => ({ text, color, family: F.news, italic: true, ...o });
 
 // ---------- grain ----------
 // A handful of pre-baked monochrome noise plates, cycled per frame.

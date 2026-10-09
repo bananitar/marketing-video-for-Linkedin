@@ -21,6 +21,7 @@ export const P = {
 };
 
 export const ROOM = { x0: -380, x1: 380, z0: -320, z1: 330, h: 330 };
+export const DOOR = { z: 110, w: 104, h: 216 }; // opening in the left wall
 export const MACHINE = { x: 0, z: -70, w: 150, h: 170, d: 120, legs: 14 };
 // Useful anchors (world space).
 export const A = {
@@ -75,12 +76,17 @@ function buildShell(scene) {
     return m;
   };
   wall(W, h, (x0 + x1) / 2, h / 2, z0, 0, P.pink);
-  wall(D, h, x0, h / 2, (z0 + z1) / 2, Math.PI / 2, P.pinkDeep);
+  // Left wall, built around a real door opening.
+  const dz0 = DOOR.z - DOOR.w / 2, dz1 = DOOR.z + DOOR.w / 2;
+  wall(dz0 - z0, h, x0, h / 2, (z0 + dz0) / 2, Math.PI / 2, P.pinkDeep);
+  wall(z1 - dz1, h, x0, h / 2, (dz1 + z1) / 2, Math.PI / 2, P.pinkDeep);
+  wall(DOOR.w, h - DOOR.h, x0, DOOR.h + (h - DOOR.h) / 2, DOOR.z, Math.PI / 2, P.pinkDeep);
   wall(D, h, x1, h / 2, (z0 + z1) / 2, -Math.PI / 2, P.pink);
   wall(W, h, (x0 + x1) / 2, h / 2, z1, Math.PI, P.pink);
   const skirt = mat.matte(P.cream, 0.7);
   mesh(new THREE.BoxGeometry(W, 12, 2), skirt, (x0 + x1) / 2, 6, z0 + 1, scene);
-  mesh(new THREE.BoxGeometry(2, 12, D), skirt, x0 + 1, 6, (z0 + z1) / 2, scene);
+  mesh(new THREE.BoxGeometry(2, 12, dz0 - z0), skirt, x0 + 1, 6, (z0 + dz0) / 2, scene);
+  mesh(new THREE.BoxGeometry(2, 12, z1 - dz1), skirt, x0 + 1, 6, (dz1 + z1) / 2, scene);
   mesh(new THREE.BoxGeometry(2, 12, D), skirt, x1 - 1, 6, (z0 + z1) / 2, scene);
   // A horizontal burgundy band on the back wall: colour-blocking at eye level.
   mesh(new THREE.BoxGeometry(W, 26, 1.5), mat.matte(P.burgundy, 0.8), (x0 + x1) / 2, 236, z0 + 0.8, scene);
@@ -97,14 +103,32 @@ function buildShell(scene) {
     fixtures.push(tube);
   }
 
-  // Door on the left wall, back corner.
+  // Door in the left wall: burgundy frame, cream leaf on a hinge, bright beyond.
   const door = new THREE.Group();
-  mesh(new THREE.BoxGeometry(6, 228, 118), mat.matte(P.burgundy, 0.6), 0, 114, 0, door);   // frame
-  mesh(new THREE.BoxGeometry(5, 214, 100), mat.plastic(P.cream, 0.5), 2, 107, 0, door);    // leaf
-  mesh(new THREE.BoxGeometry(5, 5, 30), mat.gloss(P.orange), 7, 105, 30, door);           // handle
-  mesh(new THREE.BoxGeometry(4, 44, 34), mat.matte(P.iceDeep, 0.4), 5, 175, 0, door);      // window panel
-  door.position.set(x0 + 3, 0, z0 + 120);
+  const frameM = mat.matte(P.burgundy, 0.6);
+  mesh(new THREE.BoxGeometry(14, DOOR.h + 8, 8), frameM, 0, (DOOR.h + 8) / 2, -DOOR.w / 2 - 4, door);
+  mesh(new THREE.BoxGeometry(14, DOOR.h + 8, 8), frameM, 0, (DOOR.h + 8) / 2, DOOR.w / 2 + 4, door);
+  mesh(new THREE.BoxGeometry(14, 8, DOOR.w + 16), frameM, 0, DOOR.h + 4, 0, door);
+  const hinge = new THREE.Group(); // pivots at the back jamb, swings into the room
+  hinge.position.set(4, 0, -DOOR.w / 2);
+  const leaf = new THREE.Group();
+  mesh(new THREE.BoxGeometry(5, DOOR.h - 2, DOOR.w - 2), mat.plastic(P.cream, 0.5), 0, (DOOR.h - 2) / 2, DOOR.w / 2, leaf);
+  mesh(new THREE.BoxGeometry(4, 44, 34), mat.matte(P.iceDeep, 0.4), 3, 168, DOOR.w / 2, leaf);  // window panel
+  mesh(new THREE.BoxGeometry(5, 5, 26), mat.gloss(P.orange), 6, 102, DOOR.w - 18, leaf);         // handle
+  hinge.add(leaf);
+  door.add(hinge);
+  door.position.set(x0, 0, DOOR.z);
   scene.add(door);
+  // Beyond the door: a bright, blown-out corridor.
+  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(600, 500), mat.emissive('#FFF7EC'));
+  beyond.rotation.y = Math.PI / 2;
+  beyond.position.set(x0 - 260, 200, DOOR.z);
+  scene.add(beyond);
+  const outFloor = new THREE.Mesh(new THREE.PlaneGeometry(260, 300), mat.matte('#E9DCCB', 0.6));
+  outFloor.rotation.x = -Math.PI / 2;
+  outFloor.position.set(x0 - 130, 0.1, DOOR.z);
+  outFloor.receiveShadow = true;
+  scene.add(outFloor);
 
   // Vents: slatted grilles high on the back wall.
   const vent = (x, y) => {
@@ -144,7 +168,7 @@ function buildShell(scene) {
   cable([[55, 30, MACHINE.z - 60], [100, 3, MACHINE.z - 110], [240, 3, -190], [340, 3, -90], [371, 3, 10], [372, 60, 50], [373, 95, 55]], 2.6, P.cream);
   cable([[-50, 30, MACHINE.z - 60], [-110, 3, MACHINE.z - 100], [-260, 3, -250], [-340, 3, -300], [-360, 40, -316]], 2.8, P.iceDeep);
 
-  return { screens, door, panel, fixtures, ceil, cables };
+  return { screens, door, hinge, panel, fixtures, ceil, cables };
 }
 
 // ---------------------------------------------------------------------------
