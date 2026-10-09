@@ -217,10 +217,10 @@ function blurField(a, w, h, r) {
 }
 
 // Build an inflated mesh for one character. `size` is the glyph px size.
-export function puffyGlyph(ch, size, { swell = 0.06, depth = 0.55, step = 2 } = {}) {
+export function puffyGlyph(ch, size, { swell = 0.06, depth = 0.55, step = 2, family = F.sans, italic = false } = {}) {
   const pad = Math.ceil(size * 0.2);
   const m = document.createElement('canvas').getContext('2d');
-  m.font = `400 ${size}px "${F.sans}"`;
+  m.font = `${italic ? 'italic ' : ''}400 ${size}px "${family}"`;
   const met = m.measureText(ch);
   const w = Math.ceil(met.actualBoundingBoxLeft + met.actualBoundingBoxRight + pad * 2);
   const h = Math.ceil(met.actualBoundingBoxAscent + met.actualBoundingBoxDescent + pad * 2);

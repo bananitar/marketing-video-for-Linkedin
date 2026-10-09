@@ -2,14 +2,15 @@
 // Side-on, slow push-in. The machine has sputtered to a stop, tray empty.
 // The glossy pink "taste." comes down from above on a cable, swinging gently
 // into the open hopper, wobbling like jelly.
-import { W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
+import { F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot, puffyGlyph, glossyPink } from '../gl.js';
 import { buildRoom, scatterSpheres, paintScreens, A, P, MACHINE, mat } from '../room/room.js';
 import { meltedGeometry } from '../sets/kit.js';
 
 const T0 = 24;
-export const DROP_AT = 25.0; // letters arrive; release into the hopper later
+export const DROP_AT = 25.0;
+const STYLE = new URLSearchParams(location.search).get('taste') || 'serif'; // letters arrive; release into the hopper later
 let set, rig, letters;
 
 function build() {
@@ -39,12 +40,14 @@ function build() {
   pink.shadowSide = THREE.DoubleSide;
   letters = [];
   let x = 0;
-  const S = 0.145;
+  const S = STYLE === 'serif' ? 0.14 : 0.145;
   const glyphs = [];
   for (let i = 0; i < 6; i++) {
-    const g = puffyGlyph('taste.'[i], 380, { swell: 0.022, depth: 0.75, step: 1 });
+    const g = STYLE === 'serif'
+      ? puffyGlyph('taste.'[i], 520, { swell: 0.032, depth: 0.95, step: 1, family: F.serif, italic: true })
+      : puffyGlyph('taste.'[i], 380, { swell: 0.0, depth: 0.32, step: 1 });
     glyphs.push(g);
-    x += g.advance * 0.95;
+    x += g.advance * (STYLE === 'serif' ? 1.04 : 0.97);
   }
   let cx = -x / 2;
   for (let i = 0; i < 6; i++) {
@@ -53,16 +56,17 @@ function build() {
     m.castShadow = true;
     const pv = new THREE.Group();
     pv.add(m);
-    pv.position.set(cx * S, -22 - (i % 2) * 4, 0);
+    const capH = 0.72 * (STYLE === 'serif' ? 520 : 380) * S; // hang from the top of the x-height/caps
+    pv.position.set(cx * S, -14 - capH - (i % 2) * 4, 0);
     pv.scale.setScalar(S);
     pv.userData = { i, S };
     // A thin cable from each letter up to the bar.
-    const len = 22 + (i % 2) * 4 - 0;
+    const len = 14 + (i % 2) * 4;
     const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, len, 6), new THREE.MeshStandardMaterial({ color: 0x2a2020 }));
     wire.position.set((cx + advance * 0.45) * S, -len / 2, 0);
     word.add(pv, wire);
     letters.push(pv);
-    cx += advance * 0.95;
+    cx += advance * (STYLE === 'serif' ? 1.04 : 0.97);
   }
   word.rotation.y = Math.PI / 2; // face the side-on camera (+x)
   rig.add(word);
@@ -79,7 +83,7 @@ export default {
 
     // Rig comes down fast, eases to a hover over the hopper, sways a little.
     const e = ease.outCubic(prog(t, T0 + 0.2, DROP_AT));
-    const hover = A.hopperTop.y + 70;
+    const hover = A.hopperTop.y + (STYLE === 'serif' ? 96 : 76);
     const y = THREE.MathUtils.lerp(hover + 220, hover, e) - Math.max(0, t - 27.6) * 40;
     const sway = Math.sin(lt * 2.4) * 0.03 * (1 - e * 0.5);
     rig.position.set(A.hopperTop.x, y, MACHINE.z);
