@@ -2,7 +2,7 @@
 // Side-on, slow push-in. The machine has sputtered to a stop, tray empty.
 // The glossy pink "taste." comes down from above on a cable, swinging gently
 // into the open hopper, wobbling like jelly.
-import { F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
+import { makeNoise, F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot, puffyGlyph, glossyPink } from '../gl.js';
 import { buildRoom, scatterSpheres, paintScreens, A, P, MACHINE, mat } from '../room/room.js';
@@ -13,10 +13,51 @@ export const DROP_AT = 25.0;
 const STYLE = new URLSearchParams(location.search).get('taste') || 'serif'; // letters arrive; release into the hopper later
 let set, rig, letters;
 
+function plasticBag(bb) {
+  const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  const rx = size.x / 2 + 8, rz = size.z / 2 + 12, h = size.y + 40, top = c.y + size.y / 2 + 24;
+  // Lathe profile (unit radius): rounded bottom, full body, neck to a twist.
+  const prof = [];
+  for (let i = 0; i <= 40; i++) {
+    const v = i / 40; // 0 bottom .. 1 top
+    let r;
+    if (v < 0.1) r = Math.sin((v / 0.1) * Math.PI / 2) * 0.96;
+    else if (v < 0.5) r = 0.96 + 0.04 * Math.sin(((v - 0.1) / 0.4) * Math.PI);
+    else r = Math.max(0.02, 0.96 * Math.cos(((v - 0.5) / 0.5) * Math.PI / 2) ** 2.2);
+    prof.push(new THREE.Vector2(r, v));
+  }
+  const geo = new THREE.LatheGeometry(prof, 96);
+  const n = makeNoise(51);
+  const p = geo.attributes.position, v3 = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v3.fromBufferAttribute(p, i);
+    const ang = Math.atan2(v3.z, v3.x), y = v3.y;
+    // Creases run up toward the twist; stretched smooth over the letters.
+    const crease = (n(ang * 5, y * 2.2, 3) - 0.5) * (0.18 + 0.5 * Math.max(0, y - 0.55));
+    const k = 1 + crease;
+    p.setXYZ(i, v3.x * k * rx, (top - h) + y * h + (n(ang * 3 + 9, y * 4) - 0.5) * 3, v3.z * k * rz);
+  }
+  geo.computeVertexNormals();
+  const bag = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 2.4, side: THREE.DoubleSide, depthWrite: false,
+  }));
+  bag.position.set(0, 0, c.z);
+  bag.renderOrder = 2;
+  // The twist and a tag of tape at the neck.
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(2.4, 1.1, 48, 8, 2, 3), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, roughness: 0.1, clearcoat: 1 }));
+  knot.position.set(0, top + 1, c.z);
+  const g = new THREE.Group(); g.add(bag, knot);
+  return g;
+}
+
 function build() {
   const room = buildRoom();
   room.machine.lamp.material = mat.emissive('#6b2a22'); // lamp off: it has stopped
   room.shell.panel.visible = false; // would sit in the lens here
+  room.shell.fixtures.forEach((f) => { f.visible = false; }); // keep the macro background clean
+  room.scene.traverse((o) => { if (o.isPointLight) o.intensity *= 0.35; });
+  room.shell.ceil.material = room.shell.ceil.material.clone(); room.shell.ceil.material.color.set('#C9B9AE');
   room.shell.cables.slice(0, 2).forEach((c) => { c.visible = false; }); // they run to the panel
   const cam = new THREE.PerspectiveCamera(40, W / H, 5, 5000);
   set = { scene: room.scene, cam, room };
@@ -40,7 +81,7 @@ function build() {
   pink.shadowSide = THREE.DoubleSide;
   letters = [];
   let x = 0;
-  const S = STYLE === 'serif' ? 0.14 : 0.145;
+  const S = STYLE === 'serif' ? 0.11 : 0.145;
   const glyphs = [];
   for (let i = 0; i < 6; i++) {
     const g = STYLE === 'serif'
@@ -70,6 +111,13 @@ function build() {
   }
   word.rotation.y = Math.PI / 2; // face the side-on camera (+x)
   rig.add(word);
+  // Delivered in a clear plastic bag: letters jostle inside, bag gathered
+  // into a twist at the hook. (Replaces the spreader bar and wires.)
+  rig.children.forEach((c) => { if (c !== word && c.geometry?.type === 'BoxGeometry') c.visible = false; });
+  word.children.forEach((c) => { if (c.geometry?.type === 'CylinderGeometry') c.visible = false; });
+  rig.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(word);
+  rig.add(plasticBag(bb));
   room.scene.add(rig);
 }
 
@@ -83,7 +131,7 @@ export default {
 
     // Rig comes down fast, eases to a hover over the hopper, sways a little.
     const e = ease.outCubic(prog(t, T0 + 0.2, DROP_AT));
-    const hover = A.hopperTop.y + (STYLE === 'serif' ? 96 : 76);
+    const hover = A.hopperTop.y + (STYLE === 'serif' ? 84 : 56);
     const y = THREE.MathUtils.lerp(hover + 220, hover, e) - Math.max(0, t - 27.6) * 40;
     const sway = Math.sin(lt * 2.4) * 0.03 * (1 - e * 0.5);
     rig.position.set(A.hopperTop.x, y, MACHINE.z);
@@ -99,11 +147,12 @@ export default {
     // Camera: side-on from +x, slow push-in.
     const cam = set.cam;
     // From beyond the right wall (its plane is invisible from behind).
-    cam.position.set(640 - 40 * p, 172, MACHINE.z + 62);
-    cam.lookAt(0, 160, MACHINE.z + 62);
+    // Macro on the bag above the hopper; slow push-in, slightly below, looking up.
+    cam.position.set(470 - 30 * p, A.hopperTop.y + 10, MACHINE.z + 20);
+    cam.lookAt(0, A.hopperTop.y + 30, MACHINE.z + 6);
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00002, maxblur: 0.008 }), 0, 0, W, H);
+    ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00006, maxblur: 0.012 }), 0, 0, W, H);
     vignette(ctx, 0.2);
     grain(ctx, frame, 0.05);
 
@@ -112,9 +161,9 @@ export default {
     const a = [sans('The machine', P.burgundy)];
     const b = [sans('has no', P.burgundy)];
     // Second sentence: stacked on the empty wall at left, clear of the tray.
-    const c = [sans('It was hoping', P.burgundy)];
-    const d = [sans('you\u2019d bring', P.burgundy)];
-    const e2 = [ital('some.', P.burgundy, { tracking: -0.01 })];
+    const c = [sans('It was hoping', C.white)];
+    const d = [sans('you\u2019d bring', C.white)];
+    const e2 = [ital('some.', C.white, { tracking: -0.01 })];
     const sa = fitRuns(a, W - M * 2, TR), sb = fitRuns(b, W * 0.37, TR);
     const colW = 470;
     const sc = fitRuns(c, colW, TR), sd = fitRuns(d, colW, TR), se = fitRuns(e2, colW * 0.62, -0.01);
@@ -125,9 +174,9 @@ export default {
     rows.forEach((r) => { r.m = measureRuns(r.runs, r.s, r.tr ?? TR); });
     rows[0].y = 70;
     rows[1].y = rows[0].y + rows[0].m.asc + rows[0].m.desc + 10;
-    rows[2].y = 520;
-    rows[3].y = rows[2].y + rows[2].m.asc + rows[2].m.desc + 12;
-    rows[4].y = rows[3].y + rows[3].m.asc + rows[3].m.desc + 4;
+    rows[4].y = H - 70 - rows[4].m.asc - rows[4].m.desc;
+    rows[3].y = rows[4].y - 4 - rows[3].m.asc - rows[3].m.desc;
+    rows[2].y = rows[3].y - 12 - rows[2].m.asc - rows[2].m.desc;
     for (const r of rows) {
       const k = ease.outExpo(prog(lt, r.at, r.at + 0.4));
       if (k <= 0) continue;

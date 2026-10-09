@@ -1,74 +1,154 @@
 // 3 — "Six fingers. Dead eyes. A voice that has never met a human."
-// Three fast cuts at floor level on the spheres: melted, sagging, misshapen.
-// The type is smeared and out of focus, as if badly generated.
-// Fonts for this style: Anton + DM Serif Display Italic.
-import { W, H, C, rng, fitRuns, measureRuns, drawRuns } from '../lib.js';
+// A too-perfect generated ad: soft blue sky, bright grass, a smooth rock with a
+// melted grey sphere sitting on it. The title builds in three cuts, social-post
+// style: serif headline, phrases as stickers, a cursor and a flower sticker.
+// Fonts: Instrument Serif (roman + italic), Inter Tight for stickers.
+import { W, H, C, F, font, rng, makeNoise, ease, prog, grain } from '../lib.js';
 import * as THREE from 'three';
-import { renderShot } from '../gl.js';
-import { buildRoom, sphereMat, P } from '../room/room.js';
+import { renderShot, envMap } from '../gl.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { meltedGeometry } from '../sets/kit.js';
+import { P } from '../room/room.js';
 
-const CUTS = [
-  { t0: 6, text: [['Six', 'anton'], ['fingers.', 'anton']], cam: [[-170, 22, 310], [-90, 12, 120]] },
-  { t0: 7.6, text: [['Dead', 'dm'], ['eyes.', 'dm']], cam: [[190, 18, 310], [100, 12, 120]] },
-  { t0: 9.2, text: [['A voice that has', 'anton'], ['never met', 'anton'], ['a human.', 'dm']], cam: [[10, 26, 315], [0, 14, 110]] },
+const CUTS = [6, 7.6, 9.2];
+const CAMS = [
+  { pos: [-90, 24, 430], look: [0, 110, 0] },
+  { pos: [130, 20, 420], look: [0, 115, 0] },
+  { pos: [25, 26, 460], look: [0, 115, 0] },
 ];
-let set, fontsReady;
-const fam = { anton: 'Anton', dm: 'DM Serif Display' };
+let set;
 
-async function fonts() {
-  document.fonts.add(await new FontFace(fam.anton, 'url(/assets/fonts/anton-latin-400-normal.woff2)').load());
-  document.fonts.add(await new FontFace(fam.dm, 'url(/assets/fonts/dm-serif-display-latin-400-italic.woff2)', { style: 'italic' }).load());
+function skyTexture() {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#6E9CC9'); gr.addColorStop(0.55, '#B9D0E2'); gr.addColorStop(1, '#EDE6DA');
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function build() {
-  const room = buildRoom();
-  const cam = new THREE.PerspectiveCamera(36, W / H, 2, 5000);
-  set = { scene: room.scene, cam, room };
-  const r = rng(33);
-  for (let i = 0; i < 40; i++) {
-    const melt = 0.45 + r() * 0.5;
-    const m = new THREE.Mesh(meltedGeometry(10, 1200 + i, melt), sphereMat());
-    m.position.set(-260 + r() * 520, 10, 30 + r() * 200);
-    m.rotation.y = r() * 6;
-    m.castShadow = m.receiveShadow = true;
-    room.scene.add(m);
+  const scene = new THREE.Scene();
+  scene.background = skyTexture();
+  scene.environment = envMap; scene.environmentIntensity = 0.6;
+  scene.fog = new THREE.Fog(new THREE.Color('#DCE5EA'), 500, 1800);
+  const sun = new THREE.DirectionalLight(0xfff4e2, 2.2);
+  sun.position.set(-300, 400, 200); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, near: 50, far: 1500 });
+  sun.shadow.radius = 8; sun.shadow.blurSamples = 16; sun.shadow.bias = -0.0005;
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe2f5, 0x5e7a3a, 0.8));
+
+  // Ground and grass.
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: '#5E8A3A', roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const blade = new THREE.ConeGeometry(0.35, 6, 3, 1); blade.translate(0, 3, 0);
+  const N = 90000, grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ color: '#7FAF4B', roughness: 0.9 }), N);
+  const r = rng(8), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 420;
+    pos.set(Math.cos(a) * d, 0, Math.sin(a) * d - 60);
+    q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5));
+    const h = 0.5 + r() * 1.1; s.set(1, h, 1);
+    grass.setMatrixAt(i, m4.compose(pos, q, s));
+    grass.setColorAt(i, col.set('#7FAF4B').offsetHSL((r() - 0.5) * 0.04, 0, (r() - 0.5) * 0.12));
   }
+  grass.castShadow = false; grass.receiveShadow = true; scene.add(grass);
+
+  // A smooth, flat-topped rock.
+  let rock = mergeVertices(new THREE.IcosahedronGeometry(80, 12)); const rp = rock.attributes.position, n = makeNoise(4), v = new THREE.Vector3();
+  for (let i = 0; i < rp.count; i++) {
+    v.fromBufferAttribute(rp, i);
+    const k = 1 + (n(v.x / 40 + 3, v.z / 40 + v.y / 60, 3) - 0.5) * 0.35;
+    rp.setXYZ(i, v.x * 1.25 * k, Math.max(-10, v.y * 0.5 * k), v.z * 0.8 * k);
+  }
+  rock.computeVertexNormals();
+  const rockM = new THREE.Mesh(rock, new THREE.MeshStandardMaterial({ color: '#7d7870', roughness: 0.95 }));
+  rockM.position.set(10, 4, -10); rockM.castShadow = rockM.receiveShadow = true; scene.add(rockM);
+
+  // The product: a melted grey sphere, presented like a hero.
+  const hero = new THREE.Mesh(meltedGeometry(10, 2026, 0.75), new THREE.MeshStandardMaterial({ color: '#8F8D89', roughness: 0.85 }));
+  hero.scale.setScalar(2.0); hero.position.set(0, 58, -4); hero.castShadow = true;
+  scene.add(hero);
+
+  const cam = new THREE.PerspectiveCamera(38, W / H, 2, 6000);
+  set = { scene, cam };
 }
+
+// ---------- 2D stickers ----------
+function pill(ctx, text, x, y, size, bg, fg, rot = 0, italic = true) {
+  ctx.save();
+  ctx.font = font(F.serif, size, { italic });
+  const w = ctx.measureText(text).width + size * 0.7, h = size * 1.15;
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.shadowColor = 'rgba(40,30,60,0.25)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(0, -h * 0.78, w, h, h / 2); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = fg; ctx.fillText(text, size * 0.35, 0);
+  ctx.restore();
+  return w;
+}
+function flower(ctx, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.shadowColor = 'rgba(40,30,60,0.25)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#F2D36B';
+  for (let i = 0; i < 5; i++) { ctx.rotate((Math.PI * 2) / 5); ctx.beginPath(); ctx.ellipse(0, -r * 0.55, r * 0.42, r * 0.55, 0, 0, 7); ctx.fill(); }
+  ctx.shadowColor = 'transparent'; ctx.fillStyle = '#E4472A'; ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function cursor(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = '#F2D36B'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 40); ctx.lineTo(10, 30); ctx.lineTo(18, 46); ctx.lineTo(24, 43); ctx.lineTo(16, 28); ctx.lineTo(30, 28); ctx.closePath();
+  ctx.fill(); ctx.stroke(); ctx.restore();
+}
+const pop = (t, at) => { const k = prog(t, at, at + 0.22); return k <= 0 ? 0 : ease.outBack(k, 2.4); };
 
 export default {
   start: 6,
   end: 11,
   draw(ctx, t, frame) {
     if (!set) build();
-    const cut = [...CUTS].reverse().find((c) => t >= c.t0);
-    const lt = t - cut.t0;
-    const [pos, look] = cut.cam;
-    set.cam.position.set(pos[0] - lt * 6, pos[1], pos[2] - lt * 10);
-    set.cam.lookAt(...look);
-    set.cam.updateMatrixWorld();
+    const ci = CUTS.filter((c) => t >= c).length - 1;
+    const lt = t - CUTS[ci], c = CAMS[ci];
+    set.cam.position.set(c.pos[0] + lt * 8, c.pos[1] + lt * 2, c.pos[2] - lt * 14); // slow drift
+    set.cam.lookAt(...c.look); set.cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...look)), aperture: 0.00012, maxblur: 0.014 }), 0, 0, W, H);
+    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: 0.00004, maxblur: 0.01 }), 0, 0, W, H);
 
-    // Smeared type: ghost trails + defocus, ice blue on the burgundy floor.
-    const L = document.createElement('canvas'); L.width = W; L.height = H;
-    const g = L.getContext('2d');
-    const M = 50;
-    let y = 120;
-    for (const [txt, f] of cut.text) {
-      const run = [{ text: txt, color: P.ice, family: fam[f], italic: f === 'dm' }];
-      const s = fitRuns(run, (W - M * 2) * 0.82, 0);
-      const m = measureRuns(run, s, 0);
-      drawRuns(g, run, s, M - m.left, y + m.asc, 0);
-      y += m.asc + m.desc + 10;
+    const ink = P.burgundy;
+    ctx.save();
+    ctx.fillStyle = ink; ctx.textBaseline = 'alphabetic';
+    // Cut 1: the headline.
+    let k = pop(t, CUTS[0] + 0.05);
+    if (k > 0) {
+      ctx.save(); ctx.translate(W / 2, 250); ctx.scale(k, k);
+      ctx.font = font(F.serif, 210); ctx.textAlign = 'center';
+      ctx.fillText('Six fingers.', 0, 0); ctx.restore();
+      flower(ctx, 140, 100, 44 * k, 0.3);
     }
-    for (let i = 7; i >= 1; i--) {
-      ctx.save(); ctx.globalAlpha = 0.16 + 0.03 * (7 - i); ctx.filter = `blur(${4 + i * 2.5}px)`;
-      ctx.drawImage(L, i * 30, -i * 3); ctx.restore();
+    // Cut 2: sticker.
+    k = pop(t, CUTS[1] + 0.05);
+    if (k > 0) {
+      ctx.save(); ctx.translate(560, 400); ctx.scale(k, k);
+      pill(ctx, 'Dead eyes.', -330, 0, 150, '#F4B6CC', ink, -0.05);
+      ctx.restore();
     }
-    for (let i = 0; i < 0; i++) {
+    // Cut 3: the long phrase, "human." on its own sticker, cursor clicks it.
+    k = pop(t, CUTS[2] + 0.05);
+    if (k > 0) {
+      ctx.save(); ctx.globalAlpha = Math.min(1, k);
+      ctx.font = font(F.serif, 92); ctx.textAlign = 'center';
+      ctx.fillText('A voice that has', W / 2, 560);
+      ctx.fillText('never met a', W / 2 - 130, 660);
+      ctx.restore();
+      ctx.save(); ctx.translate(712, 652); ctx.scale(k, k);
+      pill(ctx, 'human.', -50, 0, 88, P.ice, ink, 0.04);
+      ctx.restore();
+      cursor(ctx, 860, 670, 1.5 * Math.min(1, k));
     }
-    ctx.save(); ctx.filter = 'blur(3px)'; ctx.drawImage(L, 0, 0); ctx.restore();
+    ctx.restore();
+    grain(ctx, frame, 0.04);
   },
-  async prepare() { if (!fontsReady) { await fonts(); fontsReady = true; } },
 };

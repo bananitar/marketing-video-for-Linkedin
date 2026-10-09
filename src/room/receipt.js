@@ -114,6 +114,7 @@ export function buildReceipt({ path, width = 60, floorY = 1.6 }) {
   for (let i = 1; i <= N; i++) lens.push(lens[i - 1] + pts[i].distanceTo(pts[i - 1]));
   let floorStart = 0;
   for (let i = 0; i <= N; i++) if (pts[i].y < floorY) { floorStart = lens[i]; break; }
+  if (floorY > 1e8) floorStart = 0;
   const pos = [], uv = [], idx = [];
   for (let i = 0; i <= N; i++) {
     const v = (lens[i] - floorStart) / floorLen; // receipt artwork lives on the floor run

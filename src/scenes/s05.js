@@ -1,59 +1,123 @@
 // 5 — "That's not artificial intelligence. That's a shortage of the regular kind."
-// Low angle on the floor, looking up at the machine: its label ("AI") and the
-// blinking panel. Orange type: Inter Tight Black, "regular" in Newsreader Italic.
-import { W, H, C, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
+// Orange poster: the machine on an orange seamless, huge white type wrapped on
+// a curved band behind it, tech guide lines and micro labels.
+// Fonts: Anton (wrapped), Inter Tight + Newsreader Italic (bottom), Space Mono (micro).
+import { W, H, C, F, font, fitRuns, measureRuns, drawRuns, grot, news, ease, prog, grain } from '../lib.js';
 import * as THREE from 'three';
-import { renderShot } from '../gl.js';
-import { buildRoom, scatterSpheres, paintScreens, MACHINE, P } from '../room/room.js';
-import { meltedGeometry } from '../sets/kit.js';
+import { renderShot, envMap } from '../gl.js';
+import { buildMachine, MACHINE, P } from '../room/room.js';
 
 const T0 = 15;
-let set;
-function build() {
-  const room = buildRoom();
-  const cam = new THREE.PerspectiveCamera(52, W / H, 2, 5000);
-  set = { scene: room.scene, cam, room };
-  scatterSpheres(room.scene, 14, 5, { area: [[-200, 200], [40, 250]], melted: 0.3, geoFor: (m, s) => meltedGeometry(10, s, m) });
+const ORANGE = '#E4472A';
+let set, band, fontsReady;
+
+function bandTexture() {
+  const c = document.createElement('canvas'); c.width = 4096; c.height = 1024;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.textBaseline = 'middle';
+  const lines = ['THAT’S NOT', 'ARTIFICIAL', 'INTELLIGENCE.'];
+  // Each half of the band carries the line once (left and right of the machine).
+  for (let half = 0; half < 2; half++) {
+    lines.forEach((l, i) => {
+      let fs = 300;
+      g.font = `400 ${fs}px "Anton"`;
+      fs *= 1500 / g.measureText(l).width;
+      fs = Math.min(fs, 300);
+      g.font = `400 ${fs}px "Anton"`;
+      const w = g.measureText(l).width;
+      g.fillText(l, half * 2048 + (2048 - w) / 2, 180 + i * 330);
+    });
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; // read correctly from inside
+  return t;
 }
+
+function build() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(ORANGE);
+  scene.environment = envMap; scene.environmentIntensity = 0.5;
+  const key = new THREE.DirectionalLight(0xfff1e6, 1.6);
+  key.position.set(-300, 500, 400); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -400, right: 400, top: 400, bottom: -400, near: 50, far: 2000 });
+  key.shadow.radius = 12; key.shadow.blurSamples = 20; key.shadow.bias = -0.0005;
+  scene.add(key, key.target);
+  scene.add(new THREE.HemisphereLight(0xffe0d0, 0xb03018, 0.6));
+  // Orange seamless: floor that curves into the back wall.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: new THREE.Color(ORANGE), roughness: 0.95 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(4000, 3000), new THREE.MeshBasicMaterial({ color: new THREE.Color(ORANGE) }));
+  back.position.set(0, 1400, -900); scene.add(back);
+
+  const m = buildMachine(scene);
+  m.group.position.set(0, 0, 0);
+  m.tray.visible = false;
+  scene.fog = new THREE.Fog(new THREE.Color(ORANGE), 1300, 2600);
+  // Hopper interior, label, LEDs come with it.
+
+  // The curved type band: the back half of a cylinder around the machine.
+  band = new THREE.Mesh(
+    new THREE.CylinderGeometry(300, 300, 300, 128, 1, true, Math.PI / 2, Math.PI),
+    new THREE.MeshBasicMaterial({ map: bandTexture(), side: THREE.BackSide, transparent: true, toneMapped: false }),
+  );
+  band.position.set(0, 230, -40);
+  scene.add(band);
+
+  const cam = new THREE.PerspectiveCamera(34, W / H, 5, 8000);
+  set = { scene, cam, machine: m };
+}
+
+function micro(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+  for (const x of [W / 3, (2 * W) / 3]) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = font(F.mono, 17, { weight: 700 });
+  ctx.textBaseline = 'top';
+  ctx.fillText('05 / 10', 40, 40);
+  ctx.textAlign = 'center'; ctx.fillText('15:00 — 20:00', W / 2, 40);
+  ctx.textAlign = 'right'; ctx.fillText('1080 × 1350', W - 40, 40);
+  // A small target mark at the machine's label.
+  ctx.restore();
+}
+
 export default {
   start: 15,
   end: 20,
+  async prepare() {
+    if (fontsReady) return;
+    document.fonts.add(await new FontFace('Anton', 'url(/assets/fonts/anton-latin-400-normal.woff2)').load());
+    fontsReady = true;
+  },
   draw(ctx, t, frame) {
     if (!set) build();
     const lt = t - T0, p = lt / 5;
-    paintScreens(set.room.shell, t);
-    set.room.machine.leds.forEach((l, i) => { l.visible = Math.floor(t * 4 + i * 1.7) % 3 !== 0; });
+    set.machine.leds.forEach((l, i) => { l.visible = Math.floor(t * 4 + i * 1.7) % 3 !== 0; });
+    band.rotation.y = -0.06 + 0.12 * ease.inOutCubic(p); // the type slides around the machine
     const cam = set.cam;
-    cam.position.set(-70 + 20 * p, 14, 225 - 20 * p);
-    cam.lookAt(-10, 150, MACHINE.z);
-    cam.rotateZ(-0.03 + 0.02 * p);
+    cam.position.set(30 - 40 * p, 70, 1250 - 60 * p);  // slight low angle, slow push-in
+    cam.lookAt(0, 150, 0);
     cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: cam.position.distanceTo(new THREE.Vector3(-28, 96, MACHINE.z + 60)), aperture: 0.00002, maxblur: 0.01 }), 0, 0, W, H);
-    vignette(ctx, 0.26);
-    grain(ctx, frame, 0.05);
-    const TR = -0.018, M = 46, O = C.orange;
-    const rows = [
-      { runs: [grot('That’s not', O)], at: 0.05 },
-      { runs: [grot('artificial', O)], at: 0.15 },
-      { runs: [grot('intelligence.', O)], at: 0.25 },
-      { runs: [grot('That’s a shortage of the', C.white)], at: 2.3, w: W - M * 2 },
-      { runs: [news('regular', C.white, { tracking: -0.01 }), grot(' kind.', C.white)], at: 2.5 },
-    ];
-    const big = fitRuns(rows[2].runs, W - M * 2, TR);
-    rows.forEach((r, i) => { r.s = i < 3 ? big : fitRuns(r.runs, W - M * 2, TR); r.m = measureRuns(r.runs, r.s, TR); });
-    rows[0].y = 60;
-    rows[1].y = rows[0].y + rows[0].m.asc + rows[0].m.desc + 4;
-    rows[2].y = rows[1].y + rows[1].m.asc + rows[1].m.desc + 4;
-    rows[4].y = H - 64 - rows[4].m.asc - rows[4].m.desc;
-    rows[3].y = rows[4].y - 10 - rows[3].m.asc - rows[3].m.desc;
-    for (const r of rows) {
-      const e = ease.outExpo(prog(lt, r.at, r.at + 0.35));
-      if (e <= 0) continue;
-      ctx.save(); ctx.beginPath(); ctx.rect(0, r.y - 10, W, r.m.asc + r.m.desc + 30); ctx.clip();
-      ctx.shadowColor = 'rgba(40,6,16,0.4)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 5;
-      drawRuns(ctx, r.runs, r.s, M - r.m.left, r.y + r.m.asc + (1 - e) * (r.m.asc + r.m.desc + 20), TR);
+    ctx.drawImage(renderShot(set, { focus: cam.position.length(), aperture: 0, maxblur: 0.006 }), 0, 0, W, H);
+    micro(ctx);
+    // Bottom line, flat and front.
+    const TR = -0.018, M = 46;
+    const a = [grot('That’s a shortage of the', C.white)];
+    const b = [news('regular', P.burgundy, { tracking: -0.01, scale: 1.15 }), grot(' kind.', C.white)];
+    const sa = fitRuns(a, W - M * 2, TR), sb = fitRuns(b, W * 0.7, TR);
+    const ma = measureRuns(a, sa, TR), mb = measureRuns(b, sb, TR);
+    const yb = H - 70 - mb.desc, ya = yb - mb.asc - 14 - ma.desc;
+    const e = ease.outExpo(prog(lt, 2.3, 2.7));
+    if (e > 0) {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, ya - ma.asc - 10, W, H); ctx.clip();
+      drawRuns(ctx, a, sa, (W - ma.width) / 2 - ma.left, ya + (1 - e) * 200, TR);
+      drawRuns(ctx, b, sb, (W - mb.width) / 2 - mb.left, yb + (1 - e) * 200, TR);
       ctx.restore();
     }
+    grain(ctx, frame, 0.05);
   },
 };

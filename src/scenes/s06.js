@@ -54,6 +54,21 @@ function build() {
       }
     }
   }
+  // The doorway is packed to the lintel and the mass bursts out through the air
+  // toward the lens: the cherry-flood reference.
+  for (let d = -40; d < 10; d += 17) for (let y = 10; y < DOOR.h - 8; y += 17) for (let z = -DOOR.w / 2 + 12; z <= DOOR.w / 2 - 12; z += 18.5)
+    if (r() > 0.18) pts.push([ROOM.x0 + d + (r() - 0.5) * 6, DOOR.z + z + (r() - 0.5) * 5, y + (r() - 0.5) * 5]);
+  const camP = new THREE.Vector3(235, 45, 320);
+  for (let i = 0; i < 110; i++) {
+    const u = Math.pow(r(), 1.7);                       // 0 at the door .. 1 at the lens
+    const spread = 50 + 160 * u;
+    const base = new THREE.Vector3(ROOM.x0 + 20, 110 - 40 * u, DOOR.z).lerp(camP, u * 0.88);
+    const x = base.x + (r() - 0.5) * spread, z = base.z + (r() - 0.5) * spread;
+    const y = Math.max(12, base.y + (r() - 0.5) * (90 + 120 * u) + 60 * Math.sin(u * Math.PI));
+    if (Math.hypot(x - camP.x, z - camP.z, y - camP.y) < 120) continue;
+    if (u < 0.3 && Math.abs(z - DOOR.z) < 30 && y > 60 && r() < 0.6) continue; // keep the doorway readable
+    pts.push([x, z, y]);
+  }
   // Two tumbling over the top of the pile.
   pts.push([ROOM.x0 + 22, DOOR.z - 18, 74], [ROOM.x0 + 64, DOOR.z + 26, 38]);
 

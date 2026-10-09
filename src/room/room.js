@@ -172,7 +172,7 @@ function buildShell(scene) {
 }
 
 // ---------------------------------------------------------------------------
-function buildMachine(scene) {
+export function buildMachine(scene) {
   const { x, z, w, h, d, legs } = MACHINE;
   const g = new THREE.Group();
   g.position.set(x, 0, z);
