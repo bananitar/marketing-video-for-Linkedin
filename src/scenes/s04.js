@@ -1,210 +1,182 @@
-// 4 — "And somehow, someone approved it."
-// Shot: top-down over a tabletop, slight perspective, slow drift and turn.
-// The slip prints up into frame; abstract objects rest on / hover over the table.
-// Then the APPROVED stamp hits the screen itself — over slip and background.
-import { W, H, C, F, font, ease, prog, lerp, rng, offscreen, grain, vignette } from '../lib.js';
-import { THREE, makeShot, renderShot, px, chrome, gloss, coil } from '../gl.js';
-import { drawStamp, stampJolt } from '../stamp.js';
+// 3–4 — The factory. "And somehow, someone approved it."
+// A conveyor of grey spheres on light grey; some have melted out of shape.
+// A gantry stamp approves every row anyway. The red-orange cube rides among them.
+// Camera: top-down over the stamp (the tracking side-on move comes before it).
+import { W, H, C, sans, ital, fitRuns, measureRuns, rng, grain, vignette, prog, ease } from '../lib.js';
+import { renderShot } from '../gl.js';
+import { THREE, makeSet, aimShadowAt, mats, heroCube, roundedBox, sphere, approvedDecal, pinToScreen } from '../sets/kit.js';
+import { runsPlane } from '../type3d.js';
 
 const T0 = 11;
 export const STAMP_AT = 12.9;
-const PW = 600, PH = 1010, RES = 2; // slip size (px) and texture resolution
-const LINES = ['And somehow,', 'someone', 'approved it.'];
-const TEXT_TOP = 262, TEXT_LH = 74;
 
-let shot, slip, slipTex, paperBase, liveC, liveG, objs;
+const BELT_Y = 80, BELT_W = 78, R = 10, PITCH = 24;
+const LANES = [-24, 0, 24];
 
-function buildPaper() {
-  const [c, g] = offscreen(PW * RES, (PH + 30) * RES);
-  g.scale(RES, RES);
-  const r = rng(44);
-  g.beginPath();
-  g.moveTo(0, 0); g.lineTo(PW, 0); g.lineTo(PW, PH);
-  const teeth = 30;
-  for (let i = teeth; i >= 0; i--) g.lineTo((i / teeth) * PW, PH + (i % 2 ? 14 : 0));
-  g.closePath();
-  g.fillStyle = C.paper;
-  g.fill();
-  g.save();
-  g.clip();
-  const v = g.createLinearGradient(0, 0, 0, PH);
-  v.addColorStop(0, 'rgba(255,255,255,0.5)');
-  v.addColorStop(1, 'rgba(120,110,95,0.08)');
-  g.fillStyle = v; g.fillRect(0, 0, PW, PH + 30);
-  for (let i = 0; i < 3200; i++) {
-    g.fillStyle = `rgba(80,70,60,${r() * 0.06})`;
-    g.fillRect(r() * PW, r() * (PH + 20), 1 + r() * 1.5, 1);
-  }
-  g.restore();
+let set, head, rows, cube, typeRows;
 
-  const ink = '#1A1816';
-  g.fillStyle = ink;
-  const L = 48, R = PW - 48;
-  for (let x = L; x < R; x += 22) { g.beginPath(); g.arc(x + 4, 56, 3, 0, 7); g.fill(); }
-  g.font = font(F.mono, 22, { weight: 700 });
-  g.fillText('No. 000411', L, 112);
-  g.textAlign = 'right'; g.fillText('11:04:15', R, 112);
-  g.font = font(F.mono, 18);
-  g.textAlign = 'left'; g.fillText('09.10.2026', L, 146);
-  g.textAlign = 'right'; g.fillText('01 / 01', R, 146);
-  g.textAlign = 'left';
-  const dashed = (y) => {
-    g.save(); g.setLineDash([8, 7]); g.lineWidth = 2; g.strokeStyle = ink;
-    g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke(); g.restore();
-  };
-  dashed(186);
-  const rowsTop = TEXT_TOP + TEXT_LH * LINES.length + 40;
-  dashed(rowsTop - 30);
-  const rr = rng(9);
-  for (let i = 0; i < 6; i++) {
-    const y = rowsTop + i * 42;
-    g.font = font(F.mono, 20);
-    g.fillText(String(i + 1).padStart(2, '0'), L, y + 16);
-    g.fillRect(L + 52, y, 140 + rr() * 200, 18);
-    const pw = 60 + rr() * 40;
-    g.fillRect(R - pw, y, pw, 18);
-  }
-  const totY = rowsTop + 6 * 42 + 22;
-  g.fillRect(L, totY, R - L, 4);
-  g.fillRect(L, totY + 10, R - L, 2);
-  g.fillRect(L, totY + 34, 180, 26);
-  g.fillRect(R - 150, totY + 34, 150, 26);
-  const by = totY + 110;
-  let x = L;
-  const br = rng(3);
-  while (x < R - 6) {
-    const bw = 2 + Math.floor(br() * 4);
-    if (br() > 0.35) g.fillRect(x, by, bw, 92);
-    x += bw + 1 + Math.floor(br() * 3);
-  }
-  g.font = font(F.mono, 18);
-  g.textAlign = 'center';
-  g.fillText('0  411  0910  2026  1115', PW / 2, by + 122);
-  paperBase = c;
+function beltTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2C2B2A'; g.fillRect(0, 0, 256, 256);
+  const r = rng(4);
+  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.035})`; g.fillRect(r() * 256, r() * 256, 1, 1); }
+  g.fillStyle = 'rgba(0,0,0,0.55)';
+  for (let x = 0; x < 256; x += 32) g.fillRect(x, 0, 2, 256); // slat seams
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1400 / 64, 1);
+  return t;
 }
 
-function buildSlip() {
-  [liveC, liveG] = offscreen(PW * RES, (PH + 30) * RES);
-  slipTex = new THREE.CanvasTexture(liveC);
-  slipTex.colorSpace = THREE.SRGBColorSpace;
-  slipTex.anisotropy = 8;
-  // Thermal paper never lies flat: a soft wave and a curl at the torn end.
-  const geo = new THREE.PlaneGeometry(PW, PH + 30, 30, 90);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i);
-    const v = 0.5 - y / (PH + 30); // 0 top .. 1 bottom
-    const curl = Math.pow(Math.max(0, v - 0.78) / 0.22, 2) * 60;
-    const lift = Math.pow(Math.max(0, 0.12 - v) / 0.12, 2) * 18;
-    const wave = 6 + Math.sin(v * 7.5 + 0.6) * 5 + Math.sin(x / 120) * 1.5;
-    p.setZ(i, curl + lift + wave);
+function build() {
+  set = makeSet({ bg: '#D5D3CE', fov: 32, key: [-0.55, 1, 0.35], keyI: 1.55, soft: 10, shadowBox: 520 });
+  const { scene } = set;
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), mats.matte('#D5D3CE', 0.95));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Belt, rails, rollers, legs.
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(1400, 6, BELT_W),
+    new THREE.MeshStandardMaterial({ map: beltTexture(), roughness: 0.8 }));
+  belt.position.y = BELT_Y - 3;
+  belt.receiveShadow = belt.castShadow = true;
+  scene.add(belt);
+  const paint = mats.matte('#ECE9E2', 0.45);
+  for (const z of [-1, 1]) {
+    const rail = roundedBox(1400, 12, 7, 2, paint);
+    rail.position.set(0, BELT_Y - 1, z * (BELT_W / 2 + 4));
+    scene.add(rail);
+    for (let x = -650; x <= 650; x += 216) {
+      const leg = roundedBox(7, BELT_Y - 6, 7, 1.5, paint);
+      leg.position.set(x, (BELT_Y - 6) / 2, z * (BELT_W / 2 - 2));
+      scene.add(leg);
+    }
   }
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({
-    map: slipTex, color: 0xE9E6E0, roughness: 0.92, metalness: 0, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide,
-  });
-  slip = new THREE.Mesh(geo, mat);
-  slip.castShadow = true;
-  slip.receiveShadow = true;
-  slip.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: slipTex, alphaTest: 0.5 });
-  shot.scene.add(slip);
-}
 
-function buildObjects() {
-  const mk = (geo, mat, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat);
-    const [wx, wy] = px(x, y);
-    m.position.set(wx, wy, z);
-    m.userData.home = m.position.clone();
-    m.castShadow = true;
-    m.receiveShadow = true;
-    shot.scene.add(m);
-    return m;
-  };
-  objs = {
-    // Resting on the table, around the slip.
-    torus: mk(new THREE.TorusGeometry(100, 28, 64, 160), chrome(), 135, 330, 40),
-    pill: mk(new THREE.CapsuleGeometry(46, 120, 16, 48), gloss(C.paper, 0.18), 950, 1060, 48),
-    knob: mk(new THREE.TorusKnotGeometry(88, 30, 320, 48, 2, 3), gloss(C.burgundy, 0.2), 150, 1150, 130),
-    bead: mk(new THREE.SphereGeometry(38, 64, 48), chrome(), 975, 720, 40),
-    // Hovering close to the lens: the defocused foreground layer.
-    coil: mk(coil({ radius: 52, turns: 7, length: 330, tube: 15 }), gloss(C.orange, 0.22), 930, 250, 620),
-  };
-}
+  // Gantry stamp at x = 0.
+  const dark = mats.matte('#1D1C1B', 0.5);
+  for (const z of [-1, 1]) {
+    const post = roundedBox(11, 196, 11, 2.5, paint);
+    post.position.set(0, 98, z * 64);
+    scene.add(post);
+  }
+  const beam = roundedBox(16, 16, 140, 3, paint);
+  beam.position.set(0, 196, 0);
+  scene.add(beam);
+  const housing = roundedBox(36, 26, 92, 5, dark);
+  housing.position.set(0, 176, 0);
+  scene.add(housing);
+  head = new THREE.Group();
+  const plate = roundedBox(34, 14, 86, 4, dark);
+  const ink = roundedBox(32, 2.5, 84, 1, mats.matte(C.orange, 0.7));
+  ink.position.y = -8;
+  const rodMat = mats.metal('#d8d8d8', 0.18);
+  for (const z of [-26, 26]) {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 32), rodMat);
+    rod.position.set(0, 45, z);
+    rod.castShadow = true;
+    head.add(rod);
+  }
+  head.add(plate, ink);
+  scene.add(head);
 
-function updateSlip(lt) {
-  const g = liveG;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, liveC.width, liveC.height);
-  g.drawImage(paperBase, 0, 0);
-  g.scale(RES, RES);
-  const total = LINES.join('').length;
-  const shown = Math.floor(prog(lt, 0.45, 1.25) * total);
-  g.fillStyle = '#141210';
-  g.font = font(F.mono, 60, { weight: 700 });
-  g.letterSpacing = '-3px';
-  let used = 0;
-  LINES.forEach((ln, i) => {
-    const n = Math.max(0, Math.min(ln.length, shown - used));
-    used += ln.length;
-    g.fillText(ln.slice(0, n), 46, TEXT_TOP + i * TEXT_LH);
-  });
-  g.letterSpacing = '0px';
-  slipTex.needsUpdate = true;
+  // Rows of spheres: some melted. Downstream rows (x > 0) carry the mark.
+  const r = rng(31);
+  rows = [];
+  for (let i = -26; i <= 26; i++) {
+    const x = i * PITCH;
+    const row = [];
+    LANES.forEach((z, li) => {
+      if (r() < 0.06) return; // the odd gap
+      const melt = r() < 0.3 ? 0.35 + r() * 0.6 : 0;
+      const isCube = i === -3 && li === 1;
+      let m;
+      if (isCube) {
+        m = heroCube(19);
+        m.position.set(x, BELT_Y + 9.5, z);
+        m.rotation.y = 0.12;
+        cube = m;
+      } else {
+        m = sphere(R, { melt, seed: 100 + i * 7 + li });
+        m.position.set(x + (r() - 0.5) * 2, BELT_Y + R, z + (r() - 0.5) * 2);
+        m.rotation.y = r() * Math.PI * 2;
+      }
+      scene.add(m);
+      if (i > 0) {
+        // Already approved: the mark rides on the object (ignore its spin).
+        const d = approvedDecal(m, isCube ? 30 : 19, -m.rotation.y + (r() - 0.5) * 0.5);
+        m.add(d);
+      }
+      row.push(m);
+    });
+    rows.push({ i, x, row });
+  }
+  // The row under the stamp right now: squashed.
+  const under = rows.find((rw) => rw.i === 0);
+  for (const m of under.row) m.userData.under = true;
+
+  // Type: pinned to the frame, hovering above the floor.
+  const TR = -0.035;
+  const lines = [
+    [sans('And somehow,', C.black)],
+    [sans('someone', C.black)],
+    [ital('approved', C.black, { scale: 1.3, tracking: -0.01 }), sans(' it.', C.black)],
+  ];
+  const size = fitRuns(lines[0], W * 0.66, TR);
+  typeRows = lines.map((runs) => ({ mesh: runsPlane(runs, size, TR), m: measureRuns(runs, size, TR) }));
+  typeRows.forEach((t) => scene.add(t.mesh));
 }
 
 export default {
   start: 11,
   end: 15,
   draw(ctx, t, frame) {
-    if (!shot) {
-      shot = makeShot({ bg: C.greyCool, shadow: 0.26, lightDir: [-0.5, 0.7, 1], soft: 14 });
-      buildPaper(); buildSlip(); buildObjects();
-    }
+    if (!set) build();
+    const { scene, cam, sun } = set;
     const lt = t - T0;
-    const p = lt / 4;
 
-    // Slip prints up from the bottom edge of frame and settles at a slight angle.
-    const e = ease.outExpo(prog(lt, 0, 0.6));
-    const [sx, sy] = px(W / 2 + 10, lerp(H + 700, 160 + (PH + 30) / 2, e));
-    slip.position.set(sx, sy, 14);
-    slip.rotation.z = lerp(-0.12, -0.045, e);
-    updateSlip(lt);
-
-    // Objects: drift in from outside frame, then idle (slow turns, tiny float).
-    const enter = ease.outExpo(prog(lt, 0.05, 0.7));
-    for (const [name, o] of Object.entries(objs)) {
-      const h = o.userData.home;
-      const dir = new THREE.Vector3(h.x, h.y, 0).normalize();
-      const out = (1 - enter) * 800;
-      o.position.set(h.x + dir.x * out, h.y + dir.y * out, h.z);
-      const s = lt;
-      switch (name) {
-        case 'torus': o.rotation.set(0.35 + s * 0.12, -0.45 + s * 0.18, 0.2); break;
-        case 'pill': o.rotation.set(1.45, 0.2, -0.7 + s * 0.12); break;
-        case 'knob': o.rotation.set(s * 0.18, s * 0.14, 0); break;
-        case 'bead': o.position.z = h.z + Math.sin(s * 2.4) * 6; break;
-        case 'coil': o.rotation.set(0.25, s * 0.5, -0.55); o.position.y += Math.sin(s * 1.7) * 8; break;
-      }
+    // Stamp cycle: down hard at STAMP_AT, squash the row, back up.
+    const k = t - STAMP_AT;
+    const down = k < 0 ? ease.inExpo(prog(k, -0.18, 0)) : 1 - ease.outCubic(prog(k, 0.12, 0.45));
+    const squash = k >= 0 ? Math.exp(-k * 10) : 0;
+    const topOfRow = BELT_Y + 2 * R * (1 - 0.22 * squash);
+    // Rubber face meets the sphere tops at full stroke.
+    const strokeY = (topOfRow + 9.3) + (1 - down) * 70;
+    head.position.y = strokeY;
+    for (const rw of rows) for (const m of rw.row) {
+      if (!m.userData.under) continue;
+      m.scale.set(1 + 0.12 * squash, 1 - 0.22 * squash, 1 + 0.12 * squash);
+      m.position.y = BELT_Y + R * (1 - 0.22 * squash);
     }
 
-    // Camera: top-down with a little perspective, drifting and turning a few degrees.
-    // On impact, a single small dip toward the table.
-    const jolt = stampJolt(t, STAMP_AT);
-    shot.aim([0, -10, 0], {
-      dist: shot.homeZ * (1.04 - 0.05 * ease.inOutCubic(p)) - jolt * 30,
-      pitch: -17 + 3 * p,
-      yaw: 3 - 5 * p,
-      roll: -2.5 + 2 * p,
+    // Camera: top-down over the stamp, rolled so the belt runs on a diagonal,
+    // drifting along the belt direction.
+    const drift = (lt - 2) * 6;
+    cam.position.set(-210 + drift, 500, 440);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(-20 + drift, BELT_Y + 40, -30);
+    cam.rotateZ(-0.36); // the belt runs on a diagonal
+    cam.updateMatrixWorld();
+    aimShadowAt(sun, new THREE.Vector3(0, BELT_Y, 0));
+
+    // Type layout (frame px), pinned ~170 cm above the belt.
+    const left = 46;
+    let y = 64;
+    const gap = 6;
+    typeRows.forEach((tr) => {
+      pinToScreen(tr.mesh, cam, left - 24, y - 24, 260);
+      y += tr.m.asc + tr.m.desc + gap;
     });
 
-    const dist = shot.cam.position.length();
+    const focus = cam.position.distanceTo(new THREE.Vector3(0, BELT_Y, 0));
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(shot, { focus: dist, aperture: 0.000016, maxblur: 0.014 }), 0, 0, W, H);
-    vignette(ctx, 0.22);
-
-    // The stamp lands on the screen surface — it does not move with the camera.
-    drawStamp(ctx, t, STAMP_AT, { x: 575, y: 735, width: 900, rot: -0.17 });
-    grain(ctx, frame, 0.07);
+    ctx.drawImage(renderShot(set, { focus, aperture: 0.00003, maxblur: 0.006 }), 0, 0, W, H);
+    vignette(ctx, 0.2);
+    grain(ctx, frame, 0.06);
   },
 };

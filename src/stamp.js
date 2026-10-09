@@ -108,3 +108,9 @@ export function drawStamp(ctx, t, hit, { x, y, width = 860, rot = -0.16, mode = 
     ctx.restore();
   }
 }
+
+// The finished ink artwork, for use as a texture (e.g. marks on objects).
+export function stampArt() {
+  if (!art) buildArt();
+  return art;
+}
