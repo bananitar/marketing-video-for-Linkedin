@@ -199,6 +199,24 @@ function buildMachine(scene) {
   }
   // Label plate (blank until line 5 needs it).
   const label = mesh(rbox(70, 22, 2, 3), mat.plastic(P.cream, 0.5), -28, legs + 82, d / 2 + 0.6, g);
+  // Label face: a printed plate. Says what it is, no brand: "AI".
+  const lc = document.createElement('canvas'); lc.width = 560; lc.height = 176;
+  const lg = lc.getContext('2d');
+  lg.fillStyle = P.cream; lg.fillRect(0, 0, 560, 176);
+  lg.fillStyle = P.orange; lg.font = `400 132px "${F.sans}"`; lg.textBaseline = 'middle';
+  lg.fillText('AI', 34, 96);
+  lg.fillRect(250, 52, 270, 10); lg.fillRect(250, 82, 200, 10); lg.fillRect(250, 112, 236, 10);
+  const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(66, 20.7), new THREE.MeshStandardMaterial({ map: lt, roughness: 0.5 }));
+  face.position.set(-28, legs + 82, d / 2 + 1.7);
+  g.add(face);
+  // Status LEDs in the window: blink while running.
+  const leds = [];
+  for (let i = 0; i < 6; i++) {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 8), mat.emissive(i % 2 ? '#FF6A4A' : P.ice));
+    led.position.set(-50 + i * 9, legs + 122, d / 2 + 3);
+    g.add(led); leds.push(led);
+  }
 
   // Receipt printer slot on the top front edge.
   // Receipt printer on the top right: a raised housing with a slot along z.
@@ -233,7 +251,7 @@ function buildMachine(scene) {
   tray.position.set(A.tray.x, 0, A.tray.z);
   scene.add(tray);
 
-  return { group: g, body, lamp, label, hopper, chute, tray };
+  return { group: g, body, lamp, label, hopper, chute, tray, leds };
 }
 
 // ---------------------------------------------------------------------------

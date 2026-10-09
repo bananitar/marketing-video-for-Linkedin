@@ -66,7 +66,7 @@ function greyRoom() {
   return { room, flood, word };
 }
 
-function glossyRoom() {
+export function glossyRoom() {
   const room = buildRoom({ keyI: 1.35, hemi: 0.45 });
   const r = rng(12);
   const kinds = ['cube', 'torus', 'cone', 'capsule', 'ball'];
