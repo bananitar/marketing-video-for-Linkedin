@@ -26,6 +26,7 @@ const port = server.address().port;
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: W, height: H } });
+page.setDefaultTimeout(0);
 page.on('console', (m) => console.log('[page]', m.text()));
 page.on('pageerror', (e) => { console.error('[pageerror]', e); process.exitCode = 1; });
 await page.goto(`http://localhost:${port}/src/${args.page || 'index.html'}${args.query ? '?' + args.query : ''}`);
@@ -45,6 +46,23 @@ if (args.stills) {
     fs.writeFileSync(f, await shot(t));
     console.log('wrote', f);
   }
+}
+
+// Resumable frame dump: --frames DIR --from A --to B  (skips frames already on disk)
+if (args.frames) {
+  const dir = path.resolve(ROOT, args.frames);
+  fs.mkdirSync(dir, { recursive: true });
+  const a = Math.round(Number(args.from ?? 0) * FPS), b = Math.round(Number(args.to ?? 40) * FPS);
+  const t0 = Date.now();
+  for (let i = a; i < b; i++) {
+    const f = path.join(dir, `f${String(i).padStart(5, '0')}.jpg`);
+    if (fs.existsSync(f)) continue;
+    await page.evaluate((t) => window.renderAt(t), i / FPS);
+    fs.writeFileSync(f + '.tmp', await stage.screenshot({ type: 'jpeg', quality: 95 }));
+    fs.renameSync(f + '.tmp', f);
+    if (i % 15 === 0) console.log(`frame ${i} (${a}-${b})  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  }
+  console.log('done', a, b);
 }
 
 if (args.video) {
