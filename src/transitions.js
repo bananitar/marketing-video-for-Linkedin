@@ -8,6 +8,33 @@ let tmp, tg;
 const scratch = () => { if (!tmp) { tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; tg = tmp.getContext('2d'); } return tg; };
 
 export const FX = {
+  // The full stop drops off "suck." and the camera tilts down with it into
+  // CAM01, where it lands on the chute as a grey sphere.
+  fall(ctx, A, B, p, { x, y }) {
+    const k = ease.inOutCubic(p), off = k * H;
+    ctx.drawImage(A, 0, -off);
+    ctx.drawImage(B, 0, H - off);
+    // the falling stop: accelerates, shrinks into a sphere, cools from orange to grey
+    const end = [505, 790];
+    const fx = x + (end[0] - x) * k, fy = y + (end[1] - y) * Math.pow(p, 1.6) ;
+    const sz = 64 - 40 * k;
+    const col = (a, b2) => Math.round(a + (b2 - a) * k);
+    const rgb = `rgb(${col(0xE4, 0x8F)},${col(0x47, 0x8D)},${col(0x2A, 0x89)})`;
+    const g = ctx.createLinearGradient(0, fy - 260 * Math.sin(Math.PI * p), 0, fy);
+    g.addColorStop(0, 'rgba(228,71,42,0)'); g.addColorStop(1, 'rgba(228,71,42,0.55)');
+    ctx.fillStyle = g; ctx.fillRect(fx - sz / 2, fy - 260 * Math.sin(Math.PI * p), sz, 260 * Math.sin(Math.PI * p));
+    ctx.fillStyle = rgb;
+    ctx.beginPath(); ctx.roundRect(fx - sz / 2, fy - sz / 2, sz, sz, sz * 0.5 * k); ctx.fill();
+  },
+  // Pull back: the poster turns out to be printed on the door of the room.
+  pullback(ctx, A, B, p, { rect }) {
+    const k = ease.inOutCubic(p);
+    ctx.drawImage(B, 0, 0);
+    const [rx, ry, rw, rh] = rect;
+    const x = rx * k, y = ry * k, w = W + (rw - W) * k, h = H + (rh - H) * k;
+    ctx.save(); ctx.globalAlpha = 1 - Math.max(0, (k - 0.85) / 0.15);
+    ctx.drawImage(A, x, y, w, h); ctx.restore();
+  },
   // The orange full stop grows to fill the frame, then opens onto the next shot.
   iris(ctx, A, B, p, { x, y }) {
     const R = Math.hypot(W, H);
@@ -38,7 +65,7 @@ export const FX = {
   melt(ctx, A, B, p) {
     ctx.drawImage(B, 0, 0);
     const k = p * p * p;
-    const strip = 6;
+    const strip = 2;
     for (let x = 0; x < W; x += strip) {
       const v = 0.55 + 0.9 * n1(x / 110, 3, 2) + 0.06 * n1(x / 22, 9, 1);
       const dy = Math.pow(p, 1.8) * H * 1.35 * v;

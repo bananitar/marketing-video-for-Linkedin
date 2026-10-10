@@ -9,15 +9,19 @@ import { renderShot, envMap } from '../gl.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { meltedGeometry } from '../sets/kit.js';
 import { P } from '../room/room.js';
+import { buildMascot, popScale, setDead } from '../mascot.js';
 
 const CUTS = [6, 7.6, 9.2];
 // Three clearly different shots: low hero, macro orbit, high overhead.
 const CAMS = [
-  { fn: (q) => ({ pos: [-60 + 50 * q, 34, 520 - 60 * q], look: [0, 80, 0], fov: 30 }) },
-  { fn: (q) => { const a = 0.9 - 0.7 * q; return { pos: [Math.sin(a) * 120, 62, Math.cos(a) * 120], look: [0, 72, 0], fov: 34 }; } },
-  { fn: (q) => { const a = 0.4 + 0.5 * q; return { pos: [Math.sin(a) * 120, 520 - 40 * q, Math.cos(a) * 120], look: [-Math.sin(a) * 170, 40, -Math.cos(a) * 170], fov: 46 }; } },
+  // medium, slightly low: the glove pops out
+  { fn: (q) => ({ pos: [70 - 30 * q, 40, 330 - 30 * q], look: [10, 78, 0], fov: 32 }) },
+  // close on the face: the eyes go dead
+  { fn: (q) => { const a = -0.35 + 0.25 * q; return { pos: [Math.sin(a) * 230, 78, Math.cos(a) * 230], look: [0, 72, 0], fov: 26 }; } },
+  // wide three-quarter: the speaker mouth
+  { fn: (q) => { const a = 0.55 - 0.25 * q; return { pos: [Math.sin(a) * 380, 30 + 20 * q, Math.cos(a) * 380], look: [0, 95, 0], fov: 30 }; } },
 ];
-let set;
+let set, mascot;
 
 function skyTexture() {
   const c = document.createElement('canvas'); c.width = 16; c.height = 512;
@@ -56,22 +60,9 @@ function build() {
   }
   grass.castShadow = false; grass.receiveShadow = true; scene.add(grass);
 
-  // A sculpted travertine plinth: stacked, softly bevelled discs.
-  const stone = new THREE.MeshPhysicalMaterial({ color: '#E7DCCB', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4 });
-  const tier = (rTop, rBot, h, y) => {
-    const prof = [new THREE.Vector2(0, 0), new THREE.Vector2(rBot - 2, 0), new THREE.Vector2(rBot, 2), new THREE.Vector2(rTop, h - 2), new THREE.Vector2(rTop - 2, h), new THREE.Vector2(0, h)];
-    const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), stone);
-    m.position.y = y; m.castShadow = m.receiveShadow = true; scene.add(m);
-  };
-  tier(60, 62, 10, 0); tier(44, 46, 34, 10); tier(52, 50, 6, 44);
-  // A glossy pink podium disc on top, like a product display.
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 3, 96), new THREE.MeshPhysicalMaterial({ color: '#F4B6CC', roughness: 0.2, clearcoat: 1 }));
-  disc.position.y = 51.5; disc.castShadow = disc.receiveShadow = true; scene.add(disc);
-  // The product: a melted grey sphere, presented like a hero.
-  const hero = new THREE.Mesh(meltedGeometry(10, 2026, 0.75), new THREE.MeshStandardMaterial({ color: '#8F8D89', roughness: 0.85 }));
-  hero.scale.setScalar(2.0); hero.position.set(0, 73, 0); hero.castShadow = true;
-  scene.add(hero);
-
+  // The mascot: a glossy toy-like blob that gains each defect as it's named.
+  mascot = buildMascot();
+  scene.add(mascot.group);
   const cam = new THREE.PerspectiveCamera(38, W / H, 2, 6000);
   set = { scene, cam };
 }
@@ -112,12 +103,22 @@ export default {
   draw(ctx, t, frame) {
     if (!set) build();
     const ci = CUTS.filter((c) => t >= c).length - 1;
+    // The mascot gains each defect as it is named.
+    const { group, glove, arm, eyes, mouth, fingers } = mascot;
+    group.position.y = Math.abs(Math.sin(t * 5)) * 2;
+    group.rotation.y = Math.sin(t * 1.3) * 0.12;
+    const gs = popScale(t, CUTS[0] + 0.1); glove.scale.setScalar(gs); arm.scale.setScalar(Math.min(1, gs * 1.2));
+    glove.rotation.z = -0.25 + Math.sin(t * 9) * 0.18;
+    fingers.forEach((f, i) => { f.scale.setScalar(popScale(t, CUTS[0] + 0.25 + i * 0.06, 0.3)); });
+    eyes.scale.setScalar(popScale(t, CUTS[1] + 0.05));
+    setDead(mascot, Math.min(1, Math.max(0, (t - CUTS[1] - 0.45) / 0.35)));
+    const ms = popScale(t, CUTS[2] + 0.1); mouth.scale.set(ms, ms * (1 + 0.25 * Math.sin(t * 38) * (t > CUTS[2] ? 1 : 0)), ms);
     const q = (t - CUTS[ci]) / ((CUTS[ci + 1] ?? 11) - CUTS[ci]);
     const c = CAMS[ci].fn(q);
     set.cam.fov = c.fov; set.cam.updateProjectionMatrix();
     set.cam.position.set(...c.pos); set.cam.lookAt(...c.look); set.cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: ci === 1 ? 0.00025 : 0.00006, maxblur: 0.014 }), 0, 0, W, H);
+    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: ci === 1 ? 0.00012 : 0.00005, maxblur: 0.012 }), 0, 0, W, H);
 
     const ink = P.burgundy;
     ctx.save();

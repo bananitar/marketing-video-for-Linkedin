@@ -105,7 +105,7 @@ export default {
     const sc = [slam(t, HITS[0]), slam(t, HITS[1]), slam(t, HITS[2], 2.0, 0.035)];
     rows.forEach((m, i) => { m.visible = sc[i] > 0; m.scale.setScalar(m.userData.k * Math.max(sc[i], 1e-4)); });
     const ds = slam(t, DOT, 2.4);
-    dot.visible = ds > 0; dot.scale.setScalar(dot.userData.k * Math.max(ds, 1e-4));
+    dot.visible = ds > 0 && t < 2.75; // after 2.75 the full stop falls out (see transitions) dot.scale.setScalar(dot.userData.k * Math.max(ds, 1e-4));
 
     // Shake: small on hits 1–2, stronger on 3, a tick on the dot. Dead still after.
     const shakeAmt = [[HITS[0], 9], [HITS[1], 11], [HITS[2], 22], [DOT, 5]]

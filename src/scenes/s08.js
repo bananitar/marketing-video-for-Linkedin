@@ -140,7 +140,7 @@ function drawFeed(f, w, h, t, canvas) {
 // ---------- the monitor wall ----------
 function buildWall() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(P.pink);
+  scene.background = new THREE.Color('#2E46A6');
   scene.environment = envMap;
   scene.environmentIntensity = 0.35;
   const key = new THREE.DirectionalLight(0xfff0e6, 1.0);
@@ -152,13 +152,13 @@ function buildWall() {
   scene.add(key);
   scene.add(new THREE.HemisphereLight(0xffe6e6, 0x3a0c18, 0.5));
 
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(2000, 1400), mat.matte(P.pink, 0.92));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(2000, 1400), mat.matte('#3550B8', 0.92));
   back.receiveShadow = true;
   scene.add(back);
   // Rack frame behind the monitors: dusty pink panel.
   const gridW = COLS * (SCR_W + BEZ * 2) + (COLS - 1) * GAP;
   const gridH = ROWS * (SCR_H + BEZ * 2) + (ROWS - 1) * GAP;
-  const rack = new THREE.Mesh(new RoundedBoxGeometry(gridW + 26, gridH + 26, 6, 4, 3), mat.matte(P.burgundy, 0.7));
+  const rack = new THREE.Mesh(new RoundedBoxGeometry(gridW + 26, gridH + 26, 6, 4, 3), mat.matte('#1C2A66', 0.6));
   rack.userData.rack = true;
   rack.position.set(0, 0, 3); rack.receiveShadow = rack.castShadow = true;
   scene.add(rack);
@@ -205,11 +205,11 @@ function buildWall() {
   const mirror = new Reflector(new THREE.PlaneGeometry(700, 800), { textureWidth: 1024, textureHeight: 1024, color: 0x3e3e3e, clipBias: 0.003 });
   mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, FY, 380);
   scene.add(mirror);
-  const lacquer = new THREE.Mesh(new THREE.PlaneGeometry(700, 800), new THREE.MeshPhysicalMaterial({ color: new THREE.Color(P.burgundy), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.86 }));
+  const lacquer = new THREE.Mesh(new THREE.PlaneGeometry(700, 800), new THREE.MeshPhysicalMaterial({ color: new THREE.Color('#14204F'), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.86 }));
   lacquer.rotation.x = -Math.PI / 2; lacquer.position.set(0, FY + 0.3, 380); lacquer.receiveShadow = true;
   scene.add(lacquer);
   for (const sx of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(800, 330), mat.matte(P.pinkDeep, 0.95));
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(800, 330), mat.matte('#2B44A0', 0.95));
     side.rotation.y = -sx * Math.PI / 2; side.position.set(sx * 300, FY + 165, 380); side.receiveShadow = true;
     scene.add(side);
   }
@@ -257,7 +257,7 @@ function buildWall() {
 
   // An empty office chair, pushed back from the desk.
   const chair = new THREE.Group();
-  const cm = mat.plastic(P.burgundy, 0.5), chromeM = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.2 });
+  const cm = mat.plastic('#E4472A', 0.45), chromeM = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.2 });
   const seat = new THREE.Mesh(new RoundedBoxGeometry(50, 9, 48, 4, 4), cm); seat.position.y = 50; chair.add(seat);
   const backr = new THREE.Mesh(new RoundedBoxGeometry(48, 54, 7, 4, 3.5), cm); backr.position.set(0, 88, 24); backr.rotation.x = -0.12; chair.add(backr);
   const post = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 38, 16), chromeM); post.position.y = 28; chair.add(post);

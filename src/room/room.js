@@ -168,7 +168,7 @@ function buildShell(scene) {
   cable([[55, 30, MACHINE.z - 60], [100, 3, MACHINE.z - 110], [240, 3, -190], [340, 3, -90], [371, 3, 10], [372, 60, 50], [373, 95, 55]], 2.6, P.cream);
   cable([[-50, 30, MACHINE.z - 60], [-110, 3, MACHINE.z - 100], [-260, 3, -250], [-340, 3, -300], [-360, 40, -316]], 2.8, P.iceDeep);
 
-  return { screens, door, hinge, panel, fixtures, ceil, cables };
+  return { screens, door, hinge, panel, fixtures, ceil, cables, beyond, outFloor };
 }
 
 // ---------------------------------------------------------------------------

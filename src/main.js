@@ -6,7 +6,7 @@ import s02 from './scenes/s02.js';
 import s03 from './scenes/s03.js';
 import s04 from './scenes/s04.js';
 import s05 from './scenes/s05.js';
-import s06 from './scenes/s06.js';
+import s06, { DOOR_RECT } from './scenes/s06.js';
 import s07 from './scenes/s07.js';
 import s08 from './scenes/s08.js';
 import s09 from './scenes/s09.js';
@@ -19,11 +19,11 @@ const ctx = stage.getContext('2d');
 // Transitions: at = boundary time, [a, b] = window around it (seconds).
 const STAMP_POS = { x: 560, y: 700 };
 const TRANSITIONS = [
-  { at: 3, a: -0.18, b: 0.14, fx: 'iris', opt: () => DOT_POS },
+  { at: 3, a: -0.25, b: 0.2, fx: 'fall', opt: () => DOT_POS },
   { at: 6, a: -0.12, b: 0.12, fx: 'smear' },
   { at: 11, a: -0.5, b: 0, fx: 'melt' },
   { at: 15, a: -0.28, b: 0, fx: 'ink', opt: () => STAMP_POS },
-  { at: 20, a: -0.14, b: 0.14, fx: 'whip' },
+  { at: 20, a: -0.45, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },
   { at: 24, a: -0.12, b: 0.12, fx: 'zoom' },
   { at: 29, a: -0.35, b: 0, fx: 'cctv' },
   { at: 34, a: -0.22, b: 0.14, fx: 'snap' },
