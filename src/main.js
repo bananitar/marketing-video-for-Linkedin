@@ -1,7 +1,8 @@
 // Timeline + deterministic frame renderer. window.renderAt(t) draws time t.
 import { W, H, FPS, loadFonts, initGrain } from './lib.js';
 import s01, { DOT_POS } from './scenes/s01.js';
-import { FX } from './transitions.js';
+import { FX, TURN } from './transitions.js';
+import { TX } from './lib.js';
 import s02 from './scenes/s02.js';
 import s03 from './scenes/s03.js';
 import s04 from './scenes/s04.js';
@@ -25,7 +26,7 @@ const TRANSITIONS = [
   { at: 15, a: -0.45, b: 0, fx: 'ink', opt: () => STAMP_POS },
   { at: 20, a: -0.6, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },
   { at: 24, a: -0.7, b: 0.1, fx: 'window', opt: () => ({ word: 'good.', family: 'italic 400 SIZEpx "Newsreader"', x: 330, y: 1205, size: 150 }) },
-  { at: 29, a: -0.35, b: 0, fx: 'cctv' },
+  { at: 29, a: -0.95, b: 0.55, fx: 'turn' },
   { at: 34, a: -0.22, b: 0.14, fx: 'snap' },
   { at: 37, a: -0.4, b: 0, fx: 'crt' },
 ];
@@ -46,9 +47,13 @@ window.renderAt = (t) => {
   const tr = TRANSITIONS.find((x) => t >= x.at + x.a && t < x.at + x.b);
   if (!tr) return drawScene(ctx, t, frame);
   const ga = bufA.getContext('2d'), gb = bufB.getContext('2d');
-  drawScene(ga, Math.min(t, tr.at - 1e-4), frame);
-  drawScene(gb, Math.max(t, tr.at), frame);
   const p = (t - (tr.at + tr.a)) / (tr.b - tr.a);
+  const turn = tr.fx === 'turn' ? TURN.shifts(p) : null;
+  if (turn) { TX.shift = turn.a; TX.hide = { dot: true }; }
+  drawScene(ga, Math.min(t, tr.at - 1e-4), frame);
+  if (turn) { TX.shift = turn.b; TX.hide = { q: true }; }
+  drawScene(gb, Math.max(t, tr.at), frame);
+  TX.shift = 0; TX.hide = {};
   ctx.save();
   FX[tr.fx](ctx, bufA, bufB, p, tr.opt?.(), t);
   ctx.restore();

@@ -2,7 +2,7 @@
 // Side-on, slow push-in. The machine has sputtered to a stop, tray empty.
 // The glossy pink "taste." comes down from above on a cable, swinging gently
 // into the open hopper, wobbling like jelly.
-import { shotAt, makeNoise, F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
+import { TX, panCamera, shotAt, makeNoise, F, W, H, C, sans, ital, fitRuns, measureRuns, drawRuns, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot, puffyGlyph, glossyPink } from '../gl.js';
 import { buildRoom, scatterSpheres, paintScreens, A, P, MACHINE, mat } from '../room/room.js';
@@ -161,6 +161,7 @@ export default {
     else if (sh.i === 1) { cam.position.set(470 - 50 * q, A.hopperTop.y + 10, MACHINE.z + 20 + 30 * q); cam.lookAt(0, A.hopperTop.y + 30, MACHINE.z + 6); }
     else { cam.position.set(150 - 20 * q, A.hopperTop.y + 190 - 20 * q, MACHINE.z + 150 - 15 * q); cam.lookAt(0, A.hopperTop.y + 5, MACHINE.z); }
     cam.updateMatrixWorld();
+    panCamera(cam, TX.shift);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00006, maxblur: 0.012 }), 0, 0, W, H);
     vignette(ctx, 0.2);
@@ -173,7 +174,7 @@ export default {
     // Second sentence: stacked on the empty wall at left, clear of the tray.
     const c = [sans('It was hoping', C.white)];
     const d = [sans('you\u2019d bring', C.white)];
-    const e2 = [ital('some.', C.white, { tracking: -0.01 })];
+    const e2 = [ital('some', C.white, { tracking: -0.01 }), ital('.', C.white, { tracking: -0.01 })];
     const sa = fitRuns(a, W - M * 2, TR), sb = fitRuns(b, W * 0.37, TR);
     const colW = 470;
     const sc = fitRuns(c, colW, TR), sd = fitRuns(d, colW, TR), se = fitRuns(e2, colW * 0.62, -0.01);
@@ -187,6 +188,7 @@ export default {
     rows[4].y = H - 70 - rows[4].m.asc - rows[4].m.desc;
     rows[3].y = rows[4].y - 4 - rows[3].m.asc - rows[3].m.desc;
     rows[2].y = rows[3].y - 12 - rows[2].m.asc - rows[2].m.desc;
+    ctx.save(); ctx.translate(TX.shift, 0);
     for (const r of rows) {
       const k = ease.outExpo(prog(lt, r.at, r.at + 0.4));
       if (k <= 0) continue;
@@ -197,8 +199,18 @@ export default {
       ctx.shadowColor = 'rgba(40,6,16,0.35)';
       ctx.shadowBlur = 24;
       ctx.shadowOffsetY = 5;
-      drawRuns(ctx, r.runs, r.s, M - r.m.left, r.y + r.m.asc + (1 - k) * (r.m.asc + r.m.desc + 20), r.tr ?? TR);
+      const yy = r.y + r.m.asc + (1 - k) * (r.m.asc + r.m.desc + 20);
+      if (r.runs === e2) {
+        // the full stop is its own glyph so a match cut can take it
+        const word = measureRuns([e2[0]], r.s, r.tr), dot = measureRuns([e2[1]], r.s, r.tr);
+        const x0 = M - r.m.left;
+        drawRuns(ctx, [e2[0]], r.s, x0, yy, r.tr);
+        const dx = x0 + word.advance;
+        if (!TX.hide.dot) drawRuns(ctx, [e2[1]], r.s, dx, yy, r.tr);
+        TX.marks.dot = { x: dx + TX.shift + (dot.right + dot.left) / 2, y: yy - dot.asc / 2, r: (dot.right - dot.left) / 2, color: C.white };
+      } else drawRuns(ctx, r.runs, r.s, M - r.m.left, yy, r.tr ?? TR);
       ctx.restore();
     }
+    ctx.restore();
   },
 };

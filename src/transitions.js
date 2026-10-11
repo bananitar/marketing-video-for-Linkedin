@@ -184,3 +184,88 @@ export const FX = {
     }
   },
 };
+
+// ---------------------------------------------------------------------------
+// Match cut with a camera turn. The full stop of "some." detaches, the camera
+// turns right in one continuous pan (line 7's room slides out, the security
+// room slides in, real parallax on both sides), the dot flies along the pan,
+// turns orange and becomes the dot of "?" — whose hook then grows out of it.
+// Needs main.js to set TX before drawing each side (see TURN below).
+import { TX, font as _font } from './lib.js';
+export const TURN = {
+  travel: W * 1.15,
+  shifts(p) {
+    // expo in-out: the turn accelerates hard through the middle, where the dot covers the seam
+    const e = p <= 0 ? 0 : p >= 1 ? 1 : p < 0.5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2;
+    const s = e * this.travel;
+    return { a: -s, b: this.travel - s };
+  },
+};
+let qDot;
+function questionDot(m) {
+  // Locate the dot of "?" in this font/size by rendering it once.
+  const key = `${m.family}|${m.size}`;
+  if (qDot && qDot.key === key) return qDot;
+  const c = document.createElement('canvas'); c.width = Math.ceil(m.size); c.height = Math.ceil(m.size * 1.4);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = _font(m.family, m.size, { weight: m.weight }); g.fillStyle = '#000'; g.textBaseline = 'alphabetic';
+  const base = Math.ceil(m.size * 1.1);
+  g.fillText('?', 0, base);
+  const d = g.getImageData(0, 0, c.width, c.height).data, rowInk = (y) => { let a = Infinity, b = -1; for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 128) { a = Math.min(a, x); b = Math.max(b, x); } return [a, b]; };
+  let y = c.height - 1; while (y > 0 && rowInk(y)[1] < 0) y--;
+  const bottom = y; while (y > 0 && rowInk(y)[1] >= 0) y--;
+  const top = y + 1; const [l, r] = rowInk(Math.round((top + bottom) / 2));
+  qDot = { key, cx: (l + r) / 2, cy: (top + bottom) / 2 - base, r: (bottom - top) / 2, top: top - base, bottom: bottom - base, w: c.width, glyphTop: (() => { let yy = 0; while (yy < c.height && rowInk(yy)[1] < 0) yy++; return yy - base; })() };
+  return qDot;
+}
+
+FX.turn = function (ctx, A, B, p) {
+  const { a, b } = TURN.shifts(p);
+  const seam = W + b - TURN.travel + W * 0.0; // left edge of B's frame
+  const sx = TURN.travel * 0; // unused
+  // velocity-based motion blur along x
+  const v = Math.abs(TURN.shifts(Math.min(1, p + 0.02)).a - TURN.shifts(Math.max(0, p - 0.02)).a) / 0.04 / 30;
+  const blurN = Math.min(14, Math.round(v / 5));
+  const drawSides = (g, dx = 0, alpha = 1) => {
+    g.save(); g.globalAlpha = alpha;
+    g.save(); g.beginPath(); g.rect(0, 0, Math.max(0, b + dx), H); g.clip(); g.drawImage(A, dx, 0); g.restore();
+    g.save(); g.beginPath(); g.rect(Math.max(0, b + dx), 0, W, H); g.clip(); g.drawImage(B, dx, 0); g.restore();
+    g.restore();
+  };
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  drawSides(ctx);
+  for (let i = 1; i <= blurN; i++) drawSides(ctx, (i - blurN / 2) * 4, 0.5 / blurN);
+  // the travelling dot -> "?"
+  const s0 = TX.marks.dot, s1 = TX.marks.q;
+  if (!s0 || !s1) return;
+  const qd = questionDot(s1);
+  const tx = s1.x + qd.cx, ty = s1.y + qd.cy;
+  const k = ease.inOutCubic(Math.min(1, Math.max(0, (p - 0.05) / 0.75)));
+  const arc = Math.sin(Math.PI * k) * -220;
+  const x = s0.x + (tx - s0.x) * k, y = s0.y + (ty - s0.y) * k + arc;
+  // it swells as it passes the lens: a foreground wipe that hides the cut
+  const r = s0.r + (qd.r - s0.r) * k + 1050 * Math.pow(Math.sin(Math.PI * k), 1.8);
+  const c0 = [243, 239, 231], c1 = [228, 71, 42];
+  const kc = Math.min(1, k * 3);
+  const col = `rgb(${c0.map((v0, i) => Math.round(v0 + (c1[i] - v0) * kc)).join(',')})`;
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,4,10,0.45)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = col;
+  const sq = 1 + 0.25 * Math.sin(Math.PI * k); // stretch along travel
+  ctx.translate(x, y); ctx.rotate(Math.atan2(ty - s0.y - 220 * Math.PI * Math.cos(Math.PI * k) * -1, tx - s0.x) * 0); ctx.scale(sq, 1 / sq);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // the hook grows up out of the dot once it has landed
+  const h = Math.min(1, Math.max(0, (p - 0.8) / 0.2));
+  if (h > 0) {
+    const eh = ease.outExpo(h);
+    const yTop = s1.y + qd.glyphTop, yBot = s1.y + qd.top; // hook region, above the dot
+    const reveal = yBot - (yBot - yTop + 4) * eh;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(s1.x - 20, reveal, qd.w + 40, yBot - reveal + 2); ctx.clip();
+    ctx.font = _font(s1.family, s1.size, { weight: s1.weight }); ctx.fillStyle = s1.color; ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(30,4,12,0.55)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 6;
+    ctx.fillText('?', s1.x, s1.y);
+    ctx.restore();
+  }
+};

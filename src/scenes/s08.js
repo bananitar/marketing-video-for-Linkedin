@@ -2,7 +2,7 @@
 // The machine now produces glossy, colourful shapes. One continuous pull-back
 // until the room is a single screen in a wall of security monitors, each showing
 // a different camera feed from the video, all still moving.
-import { W, H, C, sans, ital, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
+import { TX, panCamera, W, H, C, sans, ital, grot, news, fitRuns, measureRuns, drawRuns, ease, prog, rng, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -301,6 +301,7 @@ export default {
     const lookFrom = new THREE.Vector3(wall.heroCx, wall.heroCy, 0), lookTo = new THREE.Vector3(-10, -38, 0);
     wall.cam.position.lerpVectors(from, to, p);
     wall.cam.lookAt(new THREE.Vector3().lerpVectors(lookFrom, lookTo, p));
+    panCamera(wall.cam, TX.shift);
     const d = wall.cam.position.z;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot({ scene: wall.scene, cam: wall.cam }, { focus: d - 30, aperture: 0.000022, maxblur: 0.008 }), 0, 0, W, H);
@@ -309,7 +310,7 @@ export default {
 
     // Type, floated in front of the wall.
     const TR = -0.018, M = 46, O = C.orange;
-    const a = [grot('This video?', O)];
+    const a = [grot('This video', O), grot('?', O)];
     const b = [grot('Made with AI.', O)];
     const c = [news('Every frame.', O, { tracking: -0.01 })];
     const sa = fitRuns(a, W - M * 2, TR), sb = fitRuns(b, W - M * 2, TR), sc = fitRuns(c, W * 0.7, -0.01);
@@ -320,6 +321,11 @@ export default {
     rows[0].y = 64;
     rows[2].y = H - 70 - rows[2].m.asc - rows[2].m.desc;
     rows[1].y = rows[2].y - 10 - rows[1].m.asc - rows[1].m.desc;
+    { // where "?" will sit once the line has landed (for the match cut)
+      const r = rows[0], word = measureRuns([a[0]], r.s, TR);
+      TX.marks.q = { x: M - r.m.left + word.advance + TX.shift, y: r.y + r.m.asc, size: r.s, family: a[1].family, weight: 900, tracking: TR, color: O };
+    }
+    ctx.save(); ctx.translate(TX.shift, 0);
     for (const r of rows) {
       const k = ease.outExpo(prog(lt, r.at, r.at + 0.45));
       if (k <= 0) continue;
@@ -330,8 +336,14 @@ export default {
       ctx.shadowColor = 'rgba(30,4,12,0.55)';
       ctx.shadowBlur = 30; ctx.shadowOffsetY = 6;
       const x = r === rows[2] ? W - M - r.m.width - r.m.left : M - r.m.left;
-      drawRuns(ctx, r.runs, r.s, x, r.y + r.m.asc + (1 - k) * (r.m.asc + r.m.desc + 20), r.tr ?? TR);
+      const yy = r.y + r.m.asc + (1 - k) * (r.m.asc + r.m.desc + 20);
+      if (r.runs === a) {
+        const word = measureRuns([a[0]], r.s, TR);
+        drawRuns(ctx, [a[0]], r.s, x, yy, TR);
+        if (!TX.hide.q) drawRuns(ctx, [a[1]], r.s, x + word.advance, yy, TR);
+      } else drawRuns(ctx, r.runs, r.s, x, yy, r.tr ?? TR);
       ctx.restore();
     }
+    ctx.restore();
   },
 };

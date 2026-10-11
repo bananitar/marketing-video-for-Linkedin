@@ -203,3 +203,16 @@ export function shotAt(t, cuts, end) {
   const t0 = cuts[i], t1 = cuts[i + 1] ?? end;
   return { i, k: t - t0, q: clamp((t - t0) / (t1 - t0)) };
 }
+
+// Shared state a transition sets before drawing the scenes on either side of it:
+// shift = screen-space pan (px) — scenes rotate their camera to match and slide
+// their overlay type by the same amount; hide = glyphs a match cut has taken over;
+// marks = where scenes drew those glyphs (filled in by the scenes).
+export const TX = { shift: 0, hide: {}, marks: {} };
+export function panCamera(cam, shift) {
+  if (!shift) return;
+  const f = (H / 2) / Math.tan(THREE_DEG(cam.fov) / 2);
+  cam.rotateY(Math.atan(shift / f));
+  cam.updateMatrixWorld();
+}
+const THREE_DEG = (d) => (d * Math.PI) / 180;
