@@ -20,7 +20,7 @@ const ctx = stage.getContext('2d');
 const STAMP_POS = { x: 560, y: 700 };
 const TRANSITIONS = [
   { at: 3, a: -0.45, b: 0.25, fx: 'fall', opt: () => DOT_POS },
-  { at: 6, a: -0.55, b: 0.3, fx: 'portal', opt: () => ({ x: 500, y: 850 }) },
+  { at: 6, a: -0.55, b: 0.3, fx: 'portal', opt: () => ({ x: 905, y: 885 }) },
   { at: 11, a: -0.7, b: 0, fx: 'melt' },
   { at: 15, a: -0.45, b: 0, fx: 'ink', opt: () => STAMP_POS },
   { at: 20, a: -0.6, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },

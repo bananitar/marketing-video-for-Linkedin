@@ -13,13 +13,13 @@ export const FX = {
   portal(ctx, A, B, p, { x, y }) {
     const R = Math.hypot(W, H);
     if (p < 0.5) {
-      const k = ease.inExpo(p / 0.5), s = 1 + k * 7;
+      const k = ease.inExpo(p / 0.5), s = 1 + k * 16;
       ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y);
       ctx.filter = `blur(${k * 4}px)`; ctx.drawImage(A, 0, 0); ctx.restore();
     } else {
       const k = ease.outExpo((p - 0.5) / 0.5);
       // finish the zoom on A underneath, then the circle opens onto B
-      ctx.save(); ctx.translate(x, y); ctx.scale(8, 8); ctx.translate(-x, -y); ctx.filter = 'blur(4px)'; ctx.drawImage(A, 0, 0); ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(17, 17); ctx.translate(-x, -y); ctx.filter = 'blur(4px)'; ctx.drawImage(A, 0, 0); ctx.restore();
       const r = 40 + k * R * 0.62;
       ctx.save(); ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, 7); ctx.clip();
       const s = 1.35 - 0.35 * k;
