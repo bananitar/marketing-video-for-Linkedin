@@ -2,37 +2,10 @@
 import { W, H, C, F, font, loadFonts, initGrain, grain, vignette } from './lib.js';
 import * as THREE from 'three';
 import { renderShot, envMap } from './gl.js';
-import { keycap, gumball, tube, turntable, setDead } from './mascots.js';
+import { keycap, gumball, tube, turntable, setDead, studio } from './mascots.js';
 
-const COBALT = '#2F49B0';
 const stage = document.getElementById('stage');
 const ctx = stage.getContext('2d');
-
-function studio() {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(COBALT);
-  scene.environment = envMap; scene.environmentIntensity = 0.7;
-  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(COBALT), roughness: 0.92 });
-  // cyclorama: floor, a soft cove, back wall
-  const prof = [];
-  for (let z = 600; z > -120; z -= 30) prof.push([0, z]);
-  for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI / 2; prof.push([140 - Math.cos(a) * 140, -120 - Math.sin(a) * 140]); }
-  for (let y = 180; y <= 900; y += 60) prof.push([y, -260]);
-  const XS = 24, pos = [], idx = [];
-  prof.forEach(([y, z]) => { for (let i = 0; i <= XS; i++) pos.push(-900 + 1800 * (i / XS), y, z); });
-  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < XS; i++) { const a = j * (XS + 1) + i; idx.push(a, a + XS + 1, a + 1, a + 1, a + XS + 1, a + XS + 2); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const cyc = new THREE.Mesh(geo, m); cyc.receiveShadow = true; scene.add(cyc);
-  const key = new THREE.DirectionalLight(0xfff4ea, 2.3);
-  key.position.set(-260, 420, 300); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, near: 50, far: 1500 });
-  key.shadow.radius = 14; key.shadow.blurSamples = 24; key.shadow.bias = -0.0004;
-  scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight(0xcfe2ff, 1.4); rim.position.set(300, 200, -300); scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1c2a66, 0.6));
-  return scene;
-}
 
 function pill(g, text, x, y, size, bg, fg, rot = 0) {
   g.save(); g.font = font(F.serif, size, { italic: true });

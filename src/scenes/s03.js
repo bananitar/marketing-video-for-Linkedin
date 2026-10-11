@@ -1,99 +1,37 @@
 // 3 — "Six fingers. Dead eyes. A voice that has never met a human."
-// A too-perfect generated ad: soft blue sky, bright grass, a smooth rock with a
-// melted grey sphere sitting on it. The title builds in three cuts, social-post
-// style: serif headline, phrases as stickers, a cursor and a flower sticker.
-// Fonts: Instrument Serif (roman + italic), Inter Tight for stickers.
-import { W, H, C, F, font, rng, makeNoise, ease, prog, grain } from '../lib.js';
+// The Tube mascot on a turntable in a cobalt studio, turning the whole time.
+// It gains each defect as it is named: a six-fingered glove, dead eyes, a
+// speaker mouth. Three cuts, each a different angle on the turning stand.
+import { W, H, C, F, font, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
-import { renderShot, envMap } from '../gl.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { meltedGeometry } from '../sets/kit.js';
-import { P } from '../room/room.js';
-import { buildMascot, popScale, setDead } from '../mascot.js';
+import { renderShot } from '../gl.js';
+import { tube, turntable, setDead, studio } from '../mascots.js';
+import { popScale } from '../mascot.js';
 
-const CUTS = [6, 7.6, 9.2];
-// Three clearly different shots: low hero, macro orbit, high overhead.
+export const CUTS = [6, 7.6, 9.2];
 const CAMS = [
-  // medium, slightly low: the glove pops out
-  { fn: (q) => ({ pos: [70 - 30 * q, 40, 330 - 30 * q], look: [10, 78, 0], fov: 32 }) },
-  // close on the face: the eyes go dead
-  { fn: (q) => { const a = -0.35 + 0.25 * q; return { pos: [Math.sin(a) * 230, 78, Math.cos(a) * 230], look: [0, 72, 0], fov: 26 }; } },
-  // wide three-quarter: the speaker mouth
-  { fn: (q) => { const a = 0.55 - 0.25 * q; return { pos: [Math.sin(a) * 380, 30 + 20 * q, Math.cos(a) * 380], look: [0, 95, 0], fov: 30 }; } },
+  (q) => ({ pos: [40 - 20 * q, 110, 470 - 40 * q], look: [0, 108, 0], fov: 30 }),        // medium: the glove
+  (q) => ({ pos: [-60 + 20 * q, 100, 330 - 20 * q], look: [0, 96, 0], fov: 28 }),        // close: the eyes
+  (q) => ({ pos: [150 - 40 * q, 40 + 20 * q, 560 - 40 * q], look: [0, 135, 0], fov: 30 }), // low and wide: the voice
 ];
-let set, mascot;
-
-function skyTexture() {
-  const c = document.createElement('canvas'); c.width = 16; c.height = 512;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 512);
-  gr.addColorStop(0, '#6E9CC9'); gr.addColorStop(0.55, '#B9D0E2'); gr.addColorStop(1, '#EDE6DA');
-  g.fillStyle = gr; g.fillRect(0, 0, 16, 512);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+let set, mascot, tt;
 
 function build() {
-  const scene = new THREE.Scene();
-  scene.background = skyTexture();
-  scene.environment = envMap; scene.environmentIntensity = 0.6;
-  scene.fog = new THREE.Fog(new THREE.Color('#DCE5EA'), 500, 1800);
-  const sun = new THREE.DirectionalLight(0xfff4e2, 2.2);
-  sun.position.set(-300, 400, 200); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, near: 50, far: 1500 });
-  sun.shadow.radius = 8; sun.shadow.blurSamples = 16; sun.shadow.bias = -0.0005;
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe2f5, 0x5e7a3a, 0.8));
-
-  // Ground and grass.
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: '#5E8A3A', roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const blade = new THREE.ConeGeometry(0.35, 6, 3, 1); blade.translate(0, 3, 0);
-  const N = 90000, grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ color: '#7FAF4B', roughness: 0.9 }), N);
-  const r = rng(8), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 420;
-    pos.set(Math.cos(a) * d, 0, Math.sin(a) * d - 60);
-    q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5));
-    const h = 0.5 + r() * 1.1; s.set(1, h, 1);
-    grass.setMatrixAt(i, m4.compose(pos, q, s));
-    grass.setColorAt(i, col.set('#7FAF4B').offsetHSL((r() - 0.5) * 0.04, 0, (r() - 0.5) * 0.12));
-  }
-  grass.castShadow = false; grass.receiveShadow = true; scene.add(grass);
-
-  // The mascot: a glossy toy-like blob that gains each defect as it's named.
-  mascot = buildMascot();
-  scene.add(mascot.group);
-  const cam = new THREE.PerspectiveCamera(38, W / H, 2, 6000);
-  set = { scene, cam };
+  const scene = studio();
+  tt = turntable();
+  mascot = tube();
+  tt.top.add(mascot.group);
+  scene.add(tt.group);
+  set = { scene, cam: new THREE.PerspectiveCamera(30, W / H, 5, 5000) };
 }
 
-// ---------- 2D stickers ----------
-function pill(ctx, text, x, y, size, bg, fg, rot = 0, italic = true) {
-  ctx.save();
-  ctx.font = font(F.serif, size, { italic });
-  const w = ctx.measureText(text).width + size * 0.7, h = size * 1.15;
-  ctx.translate(x, y); ctx.rotate(rot);
-  ctx.shadowColor = 'rgba(40,30,60,0.25)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
-  ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(0, -h * 0.78, w, h, h / 2); ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.fillStyle = fg; ctx.fillText(text, size * 0.35, 0);
-  ctx.restore();
-  return w;
-}
-function flower(ctx, x, y, r, rot) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-  ctx.shadowColor = 'rgba(40,30,60,0.25)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
-  ctx.fillStyle = '#F2D36B';
-  for (let i = 0; i < 5; i++) { ctx.rotate((Math.PI * 2) / 5); ctx.beginPath(); ctx.ellipse(0, -r * 0.55, r * 0.42, r * 0.55, 0, 0, 7); ctx.fill(); }
-  ctx.shadowColor = 'transparent'; ctx.fillStyle = '#E4472A'; ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, 7); ctx.fill();
-  ctx.restore();
-}
-function cursor(ctx, x, y, s) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-  ctx.fillStyle = '#F2D36B'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 40); ctx.lineTo(10, 30); ctx.lineTo(18, 46); ctx.lineTo(24, 43); ctx.lineTo(16, 28); ctx.lineTo(30, 28); ctx.closePath();
-  ctx.fill(); ctx.stroke(); ctx.restore();
+function pill(g, text, x, y, size, bg, fg, rot = 0) {
+  g.save(); g.font = font(F.serif, size, { italic: true });
+  const w = g.measureText(text).width + size * 0.7, h = size * 1.15;
+  g.translate(x, y); g.rotate(rot);
+  g.shadowColor = 'rgba(10,15,50,0.35)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+  g.fillStyle = bg; g.beginPath(); g.roundRect(0, -h * 0.78, w, h, h / 2); g.fill();
+  g.shadowColor = 'transparent'; g.fillStyle = fg; g.fillText(text, size * 0.35, 0); g.restore();
 }
 const pop = (t, at) => { const k = prog(t, at, at + 0.22); return k <= 0 ? 0 : ease.outBack(k, 2.4); };
 
@@ -102,56 +40,38 @@ export default {
   end: 11,
   draw(ctx, t, frame) {
     if (!set) build();
-    const ci = CUTS.filter((c) => t >= c).length - 1;
-    // The mascot gains each defect as it is named.
-    const { group, glove, arm, eyes, mouth, fingers } = mascot;
-    group.position.y = Math.abs(Math.sin(t * 5)) * 2;
-    group.rotation.y = Math.sin(t * 1.3) * 0.12;
+    // The stand turns the whole time; the mascot turns with it.
+    tt.group.rotation.y = -1.1 + (t - 6) * 0.42;
+    const { glove, arm, eyes, mouth } = mascot;
     const gs = popScale(t, CUTS[0] + 0.1); glove.scale.setScalar(gs); arm.scale.setScalar(Math.min(1, gs * 1.2));
     glove.rotation.z = -0.25 + Math.sin(t * 9) * 0.18;
-    fingers.forEach((f, i) => { f.scale.setScalar(popScale(t, CUTS[0] + 0.25 + i * 0.06, 0.3)); });
+    glove.userData.fingers.forEach((f, i) => f.scale.setScalar(popScale(t, CUTS[0] + 0.25 + i * 0.06, 0.3)));
     eyes.scale.setScalar(popScale(t, CUTS[1] + 0.05));
-    setDead(mascot, Math.min(1, Math.max(0, (t - CUTS[1] - 0.45) / 0.35)));
-    const ms = popScale(t, CUTS[2] + 0.1); mouth.scale.set(ms, ms * (1 + 0.25 * Math.sin(t * 38) * (t > CUTS[2] ? 1 : 0)), ms);
+    setDead(eyes, Math.min(1, Math.max(0, (t - CUTS[1] - 0.45) / 0.35)));
+    const ms = popScale(t, CUTS[2] + 0.1);
+    mouth.scale.set(ms, ms * (1 + (t > CUTS[2] + 0.4 ? 0.25 * Math.sin(t * 38) : 0)), ms);
+
+    const ci = CUTS.filter((c) => t >= c).length - 1;
     const q = (t - CUTS[ci]) / ((CUTS[ci + 1] ?? 11) - CUTS[ci]);
-    const c = CAMS[ci].fn(q);
+    const c = CAMS[ci](q);
     set.cam.fov = c.fov; set.cam.updateProjectionMatrix();
     set.cam.position.set(...c.pos); set.cam.lookAt(...c.look); set.cam.updateMatrixWorld();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: ci === 1 ? 0.00012 : 0.00005, maxblur: 0.012 }), 0, 0, W, H);
+    ctx.drawImage(renderShot(set, { focus: set.cam.position.distanceTo(new THREE.Vector3(...c.look)), aperture: ci === 1 ? 0.00008 : 0.00003, maxblur: 0.01 }), 0, 0, W, H);
+    vignette(ctx, 0.25);
 
-    const ink = P.burgundy;
-    ctx.save();
-    ctx.fillStyle = ink; ctx.textBaseline = 'alphabetic';
-    // Cut 1: the headline.
+    // Type: cream on cobalt, built up one phrase per cut.
+    const ink = '#F3EFE7';
     let k = pop(t, CUTS[0] + 0.05);
-    if (k > 0) {
-      ctx.save(); ctx.translate(W / 2, 250); ctx.scale(k, k);
-      ctx.font = font(F.serif, 210); ctx.textAlign = 'center';
-      ctx.fillText('Six fingers.', 0, 0); ctx.restore();
-      flower(ctx, 140, 100, 44 * k, 0.3);
-    }
-    // Cut 2: sticker.
+    if (k > 0) { ctx.save(); ctx.translate(W / 2, 220); ctx.scale(k, k); ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = font(F.serif, 190); ctx.fillText('Six fingers.', 0, 0); ctx.restore(); }
     k = pop(t, CUTS[1] + 0.05);
-    if (k > 0) {
-      ctx.save(); ctx.translate(560, 400); ctx.scale(k, k);
-      pill(ctx, 'Dead eyes.', -330, 0, 150, '#F4B6CC', ink, -0.05);
-      ctx.restore();
-    }
-    // Cut 3: the long phrase, "human." on its own sticker, cursor clicks it.
+    if (k > 0) { ctx.save(); ctx.translate(540, 380); ctx.scale(k, k); pill(ctx, 'Dead eyes.', -290, 0, 130, '#F3EFE7', '#1C2A66', -0.05); ctx.restore(); }
     k = pop(t, CUTS[2] + 0.05);
     if (k > 0) {
-      ctx.save(); ctx.globalAlpha = Math.min(1, k);
-      ctx.font = font(F.serif, 92); ctx.textAlign = 'center';
-      ctx.fillText('A voice that has', W / 2, 560);
-      ctx.fillText('never met a', W / 2 - 130, 660);
-      ctx.restore();
-      ctx.save(); ctx.translate(712, 652); ctx.scale(k, k);
-      pill(ctx, 'human.', -50, 0, 88, P.ice, ink, 0.04);
-      ctx.restore();
-      cursor(ctx, 860, 670, 1.5 * Math.min(1, k));
+      ctx.save(); ctx.globalAlpha = Math.min(1, k); ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = font(F.serif, 80);
+      ctx.fillText('A voice that has', W / 2, 520); ctx.fillText('never met a', W / 2 - 120, 610); ctx.restore();
+      ctx.save(); ctx.translate(670, 606); ctx.scale(k, k); pill(ctx, 'human.', 0, 0, 76, C.orange, '#FFFFFF', 0.04); ctx.restore();
     }
-    ctx.restore();
-    grain(ctx, frame, 0.04);
+    grain(ctx, frame, 0.05);
   },
 };

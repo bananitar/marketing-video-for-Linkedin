@@ -8,6 +8,43 @@ let tmp, tg;
 const scratch = () => { if (!tmp) { tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; tg = tmp.getContext('2d'); } return tg; };
 
 export const FX = {
+  // Push-through portal: the camera dives into one grey sphere; inside it the
+  // next world opens as a growing circle, the sphere's rim becomes a lens edge.
+  portal(ctx, A, B, p, { x, y }) {
+    const R = Math.hypot(W, H);
+    if (p < 0.5) {
+      const k = ease.inExpo(p / 0.5), s = 1 + k * 7;
+      ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y);
+      ctx.filter = `blur(${k * 4}px)`; ctx.drawImage(A, 0, 0); ctx.restore();
+    } else {
+      const k = ease.outExpo((p - 0.5) / 0.5);
+      // finish the zoom on A underneath, then the circle opens onto B
+      ctx.save(); ctx.translate(x, y); ctx.scale(8, 8); ctx.translate(-x, -y); ctx.filter = 'blur(4px)'; ctx.drawImage(A, 0, 0); ctx.restore();
+      const r = 40 + k * R * 0.62;
+      ctx.save(); ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, 7); ctx.clip();
+      const s = 1.35 - 0.35 * k;
+      ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2);
+      ctx.drawImage(B, 0, 0); ctx.restore();
+      // glossy rim of the sphere around the opening
+      ctx.save(); ctx.lineWidth = 26 * (1 - k) + 2; ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, 7); ctx.stroke(); ctx.restore();
+    }
+  },
+  // Type as a window: the last word scales up until the next scene plays
+  // through its letters, then the letters open out to full frame.
+  window(ctx, A, B, p, { word, family, x, y, size }) {
+    const k = ease.inOutCubic(p);
+    ctx.drawImage(A, 0, 0);
+    // dark overlay so the knockout reads
+    ctx.fillStyle = `rgba(20,4,10,${0.85 * Math.min(1, p * 3)})`; ctx.fillRect(0, 0, W, H);
+    const g = scratch(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    const s = 1 + Math.pow(k, 2.6) * 38;
+    g.save(); g.translate(x + (W / 2 - x) * Math.min(1, k * 1.5), y + (H / 2 - y) * Math.min(1, k * 1.5)); g.scale(s, s);
+    g.font = family.replace('SIZE', size); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
+    g.fillText(word, 0, 0); g.restore();
+    g.globalCompositeOperation = 'source-in'; g.drawImage(B, 0, 0); g.globalCompositeOperation = 'source-over';
+    ctx.drawImage(tmp, 0, 0);
+  },
   // The full stop drops off "suck." and the camera tilts down with it into
   // CAM01, where it lands on the chute as a grey sphere.
   fall(ctx, A, B, p, { x, y }) {

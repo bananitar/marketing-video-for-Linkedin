@@ -19,12 +19,12 @@ const ctx = stage.getContext('2d');
 // Transitions: at = boundary time, [a, b] = window around it (seconds).
 const STAMP_POS = { x: 560, y: 700 };
 const TRANSITIONS = [
-  { at: 3, a: -0.25, b: 0.2, fx: 'fall', opt: () => DOT_POS },
-  { at: 6, a: -0.12, b: 0.12, fx: 'smear' },
-  { at: 11, a: -0.5, b: 0, fx: 'melt' },
-  { at: 15, a: -0.28, b: 0, fx: 'ink', opt: () => STAMP_POS },
-  { at: 20, a: -0.45, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },
-  { at: 24, a: -0.12, b: 0.12, fx: 'zoom' },
+  { at: 3, a: -0.45, b: 0.25, fx: 'fall', opt: () => DOT_POS },
+  { at: 6, a: -0.55, b: 0.3, fx: 'portal', opt: () => ({ x: 500, y: 850 }) },
+  { at: 11, a: -0.7, b: 0, fx: 'melt' },
+  { at: 15, a: -0.45, b: 0, fx: 'ink', opt: () => STAMP_POS },
+  { at: 20, a: -0.6, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },
+  { at: 24, a: -0.7, b: 0.1, fx: 'window', opt: () => ({ word: 'good.', family: 'italic 400 SIZEpx "Newsreader"', x: 330, y: 1205, size: 150 }) },
   { at: 29, a: -0.35, b: 0, fx: 'cctv' },
   { at: 34, a: -0.22, b: 0.14, fx: 'snap' },
   { at: 37, a: -0.4, b: 0, fx: 'crt' },

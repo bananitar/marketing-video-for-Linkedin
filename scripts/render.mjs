@@ -50,7 +50,7 @@ if (args.stills) {
 }
 
 // Resumable frame dump: --frames DIR --from A --to B  (skips frames already on disk)
-if (args.frames) {
+if (args.frames && !args.frameset) {
   const dir = path.resolve(ROOT, args.frames);
   fs.mkdirSync(dir, { recursive: true });
   const a = Math.round(Number(args.from ?? 0) * FPS), b = Math.round(Number(args.to ?? 40) * FPS);
@@ -64,6 +64,20 @@ if (args.frames) {
     if (i % 15 === 0) console.log(`frame ${i} (${a}-${b})  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   }
   console.log('done', a, b);
+}
+
+// Explicit frame list: --frameset 2.5,2.53,... --frames DIR (writes fNNNNN by list index)
+if (args.frameset && args.frames) {
+  const dir = path.resolve(ROOT, args.frames); fs.mkdirSync(dir, { recursive: true });
+  const ts = String(args.frameset).split(',').map(Number);
+  const off = Number(args.offset ?? 0);
+  for (let i = 0; i < ts.length; i++) {
+    const f = path.join(dir, `f${String(i + off).padStart(5, '0')}.jpg`);
+    if (fs.existsSync(f)) continue;
+    await page.evaluate((t) => window.renderAt(t), ts[i]);
+    fs.writeFileSync(f, await stage.screenshot({ type: 'jpeg', quality: 92 }));
+  }
+  console.log('done frameset', ts.length);
 }
 
 if (args.video) {
