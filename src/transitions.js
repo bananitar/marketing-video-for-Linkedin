@@ -269,3 +269,65 @@ FX.turn = function (ctx, A, B, p) {
     ctx.restore();
   }
 };
+
+// ---------------------------------------------------------------------------
+// Generic match cut: a shape from scene A detaches and morphs into a shape in
+// scene B while the camera pans (dir 'x' / 'y' / 'up') or pushes in ('push').
+// The shape swells as it passes the lens, covering the seam.
+// opt: { from: markName, to: markName, dir, swell, frameFill }
+const lerp = (a, b, k) => a + (b - a) * k;
+function expoInOut(p) { return p <= 0 ? 0 : p >= 1 ? 1 : p < 0.5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2; }
+function roundRectPath(g, cx, cy, w, h, r, rot) {
+  g.save(); g.translate(cx, cy); g.rotate(rot);
+  g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+  g.restore();
+}
+FX.carry = function (ctx, A, B, p, opt) {
+  const m0 = TX.marks[opt.from], m1 = opt.to === 'frame' ? { cx: W / 2, cy: H / 2, w: W, h: H, r: 0, rot: 0, color: opt.frameColor || [228, 71, 42] } : TX.marks[opt.to];
+  const e = expoInOut(p);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (opt.dir === 'push') {
+    // A pushes in and darkens; B arrives from slightly behind (scale up into place)
+    const sA = 1 + e * 1.2, sB = 1.25 - 0.25 * e;
+    const draw = (img, s, a) => { ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2); ctx.drawImage(img, 0, 0); ctx.restore(); };
+    if (e < 0.5) draw(A, sA, 1); else draw(B, sB, 1);
+  } else {
+    const travel = (opt.dir === 'x' ? W : H) * 1.1, s = e * travel;
+    const dx = opt.dir === 'x' ? 1 : 0, dy = opt.dir === 'x' ? 0 : (opt.dir === 'up' ? -1 : 1);
+    // A moves out, B comes in from the opposite side (camera pans / tilts)
+    const v = Math.abs(expoInOut(Math.min(1, p + 0.02)) - expoInOut(Math.max(0, p - 0.02))) / 0.04 * travel / 30;
+    const n = Math.min(14, Math.round(v / 5));
+    const both = (o, a) => {
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.drawImage(A, (-s + o) * dx, (-s + o) * dy * -1 * (dy < 0 ? -1 : 1));
+      ctx.drawImage(B, (travel - s + o) * dx, (travel - s + o) * dy * -1 * (dy < 0 ? -1 : 1));
+      ctx.restore();
+    };
+    both(0, 1);
+    for (let i = 1; i <= n; i++) both((i - n / 2) * 4, 0.5 / n);
+  }
+  if (!m0 || !m1) return;
+  // The carried shape: position/size/radius/rotation/colour interpolate; it swells mid-way.
+  const k = ease.inOutCubic(Math.min(1, Math.max(0, (p - 0.04) / 0.8)));
+  const sw = (opt.swell ?? 1) * Math.pow(Math.sin(Math.PI * Math.min(1, k * (opt.to === 'frame' ? 0.5 : 1))), 1.8);
+  const big = Math.hypot(W, H) * 1.05;
+  let w = lerp(m0.w, m1.w, k), h = lerp(m0.h, m1.h, k);
+  const grow = Math.max(0, big - Math.max(w, h)) * sw;
+  const asp = w / h; w += grow * Math.min(1, asp); h += grow / Math.max(1, asp);
+  const cx = lerp(m0.cx, m1.cx, k), cy = lerp(m0.cy, m1.cy, k) - Math.sin(Math.PI * k) * (opt.arc ?? 120);
+  const r = lerp(m0.r, m1.r, k) + grow * 0.5 * (m0.r > m0.h * 0.4 ? 1 : 0.15);
+  const rot = lerp(m0.rot || 0, m1.rot || 0, k);
+  const kc = Math.min(1, k * 1.4);
+  const col = `rgb(${m0.color.map((c, i) => Math.round(lerp(c, m1.color[i], kc))).join(',')})`;
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,5,20,0.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
+  roundRectPath(ctx, cx, cy, w, h, r, rot);
+  if (m0.outline && k < 0.5) { ctx.lineWidth = lerp(16, Math.max(w, h), Math.pow(k / 0.5, 2)); ctx.strokeStyle = col; ctx.stroke(); }
+  else { ctx.fillStyle = col; ctx.fill(); }
+  ctx.restore();
+  // at the very end, hand back to the real glyph/object (no pop)
+  if (p > 0.96 && opt.to !== 'frame') {
+    const a = (p - 0.96) / 0.04;
+    ctx.save(); ctx.globalAlpha = a; ctx.drawImage(B, 0, 0); ctx.restore();
+  }
+};

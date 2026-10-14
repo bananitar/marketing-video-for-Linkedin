@@ -162,6 +162,8 @@ export default {
     else { cam.position.set(150 - 20 * q, A.hopperTop.y + 190 - 20 * q, MACHINE.z + 150 - 15 * q); cam.lookAt(0, A.hopperTop.y + 5, MACHINE.z); }
     cam.updateMatrixWorld();
     panCamera(cam, TX.shift);
+    { const kn = rig.children[rig.children.length - 1].children[1]; const v = kn.getWorldPosition(new THREE.Vector3()).project(cam);
+      TX.marks.knot = { cx: (v.x + 1) / 2 * W, cy: (1 - v.y) / 2 * H, w: 34, h: 34, r: 17, rot: 0, color: [143, 141, 137] }; }
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(renderShot(set, { focus: cam.position.x, aperture: 0.00006, maxblur: 0.012 }), 0, 0, W, H);
     vignette(ctx, 0.2);

@@ -2,7 +2,7 @@
 // The Tube mascot on a turntable in a cobalt studio, turning the whole time.
 // It gains each defect as it is named: a six-fingered glove, dead eyes, a
 // speaker mouth. Three cuts, each a different angle on the turning stand.
-import { W, H, C, F, font, ease, prog, grain, vignette } from '../lib.js';
+import { TX, W, H, C, F, font, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { renderShot } from '../gl.js';
 import { tube, turntable, setDead, studio } from '../mascots.js';
@@ -71,6 +71,8 @@ export default {
       ctx.save(); ctx.globalAlpha = Math.min(1, k); ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = font(F.serif, 80);
       ctx.fillText('A voice that has', W / 2, 520); ctx.fillText('never met a', W / 2 - 120, 610); ctx.restore();
       ctx.save(); ctx.translate(670, 606); ctx.scale(k, k); pill(ctx, 'human.', 0, 0, 76, C.orange, '#FFFFFF', 0.04); ctx.restore();
+      ctx.save(); ctx.font = font(F.serif, 76, { italic: true }); const pw = ctx.measureText('human.').width + 76 * 0.7, ph = 76 * 1.15; ctx.restore();
+      TX.marks.pill = { cx: 670 + pw / 2, cy: 606 - ph * 0.78 + ph / 2, w: pw, h: ph, r: ph / 2, rot: 0.04, color: [228, 71, 42] };
     }
     grain(ctx, frame, 0.05);
   },

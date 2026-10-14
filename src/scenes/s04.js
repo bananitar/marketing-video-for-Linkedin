@@ -3,7 +3,7 @@
 // the approved receipt hanging inside behind glass. The line is printed on the
 // box frame. As "approved" lands, the red-orange stamp slams onto the screen.
 // Fonts: Anton on the box, Space Mono on the receipt.
-import { shotAt, W, H, ease, prog, grain, vignette } from '../lib.js';
+import { TX, shotAt, W, H, ease, prog, grain, vignette } from '../lib.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderShot, envMap } from '../gl.js';
@@ -102,7 +102,7 @@ function build() {
   scene.add(group);
 
   const cam = new THREE.PerspectiveCamera(30, W / H, 5, 5000);
-  set = { scene, cam };
+  set = { scene, cam, rcp };
 }
 
 export default {
@@ -128,5 +128,13 @@ export default {
     vignette(ctx, 0.3);
     grain(ctx, frame, 0.05);
     drawStamp(ctx, t, STAMP_AT, { x: 560, y: 700, width: 900, rot: -0.17 });
+    TX.marks.stamp = { cx: 560, cy: 700, w: 900 * 0.97, h: 306 * 0.94, r: 30, rot: -0.17, color: [228, 71, 42], outline: true };
+    { // receipt's rect on screen
+      const bb = new THREE.Box3().setFromObject(set.rcp), cs = [];
+      for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) cs.push(new THREE.Vector3(x, y, z).project(cam));
+      const xs = cs.map((v) => (v.x + 1) / 2 * W), ys = cs.map((v) => (1 - v.y) / 2 * H);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      TX.marks.receipt = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, r: 4, rot: 0, color: [246, 243, 236] };
+    }
   },
 };
