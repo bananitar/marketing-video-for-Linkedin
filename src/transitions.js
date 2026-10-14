@@ -292,7 +292,7 @@ FX.carry = function (ctx, A, B, p, opt) {
     const draw = (img, s, a) => { ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2); ctx.drawImage(img, 0, 0); ctx.restore(); };
     if (e < 0.5) draw(A, sA, 1); else draw(B, sB, 1);
   } else {
-    const travel = (opt.dir === 'x' ? W : H) * 1.1, s = e * travel;
+    const travel = (opt.dir === 'x' ? W : H), s = e * travel;
     const dx = opt.dir === 'x' ? 1 : 0, dy = opt.dir === 'x' ? 0 : (opt.dir === 'up' ? -1 : 1);
     // A moves out, B comes in from the opposite side (camera pans / tilts)
     const v = Math.abs(expoInOut(Math.min(1, p + 0.02)) - expoInOut(Math.max(0, p - 0.02))) / 0.04 * travel / 30;
@@ -323,11 +323,17 @@ FX.carry = function (ctx, A, B, p, opt) {
   ctx.shadowColor = 'rgba(15,5,20,0.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
   roundRectPath(ctx, cx, cy, w, h, r, rot);
   if (m0.outline && k < 0.5) { ctx.lineWidth = lerp(16, Math.max(w, h), Math.pow(k / 0.5, 2)); ctx.strokeStyle = col; ctx.stroke(); }
-  else { ctx.fillStyle = col; ctx.fill(); }
+  else if (opt.sphere) {
+    const R = Math.max(w, h) / 2, gr = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R * 1.05);
+    gr.addColorStop(0, '#d6d4d0'); gr.addColorStop(0.55, col); gr.addColorStop(1, '#4a4845');
+    ctx.fillStyle = gr; ctx.fill();
+  } else { ctx.fillStyle = col; ctx.fill(); }
   ctx.restore();
-  // at the very end, hand back to the real glyph/object (no pop)
-  if (p > 0.96 && opt.to !== 'frame') {
-    const a = (p - 0.96) / 0.04;
+  // the full-frame fill becomes the next scene as soon as it covers the screen
+  if (opt.to === 'frame' && k > 0.45) { ctx.save(); ctx.globalAlpha = Math.min(1, (k - 0.45) / 0.25); ctx.drawImage(B, 0, 0); ctx.restore(); }
+  // hand back to the real glyph/object (no pop)
+  if (p > 0.66 && opt.to !== 'frame') {
+    const a = Math.min(1, (p - 0.66) / 0.18);
     ctx.save(); ctx.globalAlpha = a; ctx.drawImage(B, 0, 0); ctx.restore();
   }
 };

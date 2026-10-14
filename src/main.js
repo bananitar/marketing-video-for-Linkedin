@@ -25,7 +25,7 @@ const TRANSITIONS = [
   { at: 11, a: -0.7, b: 0.4, fx: 'carry', opt: () => ({ from: 'pill', to: 'receipt', dir: 'x', arc: 160 }) },
   { at: 15, a: -0.6, b: 0.25, fx: 'carry', opt: () => ({ from: 'stamp', to: 'frame', dir: 'up', arc: 0, frameColor: [228, 71, 42] }) },
   { at: 20, a: -0.6, b: 0, fx: 'pullback', opt: () => ({ rect: DOOR_RECT }) },
-  { at: 24, a: -0.6, b: 0.45, fx: 'carry', opt: () => ({ from: 'flood', to: 'knot', dir: 'up', arc: 60 }) },
+  { at: 24, a: -0.6, b: 0.45, fx: 'carry', opt: () => ({ from: 'flood', to: 'knot', dir: 'up', arc: 60, sphere: true }) },
   { at: 29, a: -0.95, b: 0.55, fx: 'turn' },
   { at: 34, a: -0.22, b: 0.14, fx: 'snap' },
   { at: 37, a: -0.5, b: 0.5, fx: 'carry', opt: () => ({ from: 'rec', to: 'period', dir: 'push', arc: 0 }) },
