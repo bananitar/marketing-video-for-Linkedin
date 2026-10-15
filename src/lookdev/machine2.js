@@ -145,7 +145,9 @@ export function buildMachine2() {
   for (const x of [-L / 2 + 4, L / 2 - 4]) { const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 24, 32), metal('#d8d5d0', 0.2))); ro.rotation.x = Math.PI / 2; ro.position.set(x, 2, 0); conv.add(ro); rollers.push(ro); }
   for (const x of [-L / 2 + 12, L / 2 - 12]) for (const z of [-10, 10]) { const leg = box(4, 30, 4, 1, satin(COL.graphite, 0.5)); leg.position.set(x, -17, z); conv.add(leg); }
   const riders = [];
-  for (let i = 0; i < 6; i++) { const s = sh(new THREE.Mesh(new THREE.SphereGeometry(7, 40, 28), sm)); conv.add(s); riders.push(s); }
+  // A pool of spheres, one ejected every 0.55 s. Each has a fixed spawn time, so
+  // its position is a pure function of t (deterministic across render processes).
+  for (let n = -24; n < 30; n++) { const s = sh(new THREE.Mesh(new THREE.SphereGeometry(7, 40, 28), sm)); s.userData.t0 = n * 0.55; s.userData.n = n; conv.add(s); riders.push(s); }
   conv.position.set(BW / 2 + L / 2 - 30, 34, BD / 2 + 14); conv.rotation.y = -0.35;
   g.add(conv);
   // a slot in the body where the belt enters
@@ -168,7 +170,33 @@ export function buildMachine2() {
     const c = parts.conveyor, v = 26; // cm/s
     c.btex.offset.x = -((t * v) / 8) % 1;
     c.rollers.forEach((ro) => { ro.rotation.y = -t * v / 3; });
-    c.riders.forEach((s, i) => { const x = ((t * v + i * 26) % (c.L - 14)) - (c.L / 2 - 7); s.position.set(x, 10.6, (i % 2 ? 3 : -3)); s.rotation.z = -(t * v + i * 26) / 7; });
+    // Belt -> drop off the end -> bounce -> roll -> rest on the floor (a growing pile).
+    const R = 7, yBelt = 10.6, yFloor = -34 + R, xStart = -c.L / 2 + 9, xEnd = c.L / 2 - 2, beltT = (xEnd - xStart) / v;
+    const fallT = Math.sqrt(2 * (yBelt - yFloor) / 980);
+    c.riders.forEach((s) => {
+      const { t0, n } = s.userData, a = t - t0;
+      if (a < 0) { s.visible = false; return; }
+      s.visible = true;
+      const zLane = ((n * 7) % 5 - 2) * 1.4;
+      if (a < beltT) {                                   // riding the belt (ejected from the slot: scales up)
+        const x = xStart + v * a, k = Math.min(1, a / 0.18);
+        s.position.set(x, yBelt - (1 - k) * 4, zLane); s.scale.setScalar(0.4 + 0.6 * k); s.rotation.z = -(v * a) / R;
+        return;
+      }
+      s.scale.setScalar(1);
+      const b = a - beltT;
+      if (b < fallT) {                                   // falling off the end
+        s.position.set(xEnd + v * b, yBelt - 490 * b * b, zLane); s.rotation.z = -(v * (beltT + b)) / R;
+        return;
+      }
+      // after landing: damped bounces while rolling forward and slightly sideways to a rest spot
+      const c2 = b - fallT, dist = 14 + ((n * 37) % 9) * 6, side = ((n * 53) % 7 - 3) * 6, T = 1.4;
+      const k = Math.min(1, c2 / T), e = 1 - Math.pow(1 - k, 3);
+      const bounce = Math.abs(Math.sin(c2 * 14)) * 9 * Math.exp(-c2 * 6);
+      const x0 = xEnd + v * fallT;
+      s.position.set(x0 + dist * e, yFloor + bounce, zLane + side * e);
+      s.rotation.z = -(v * (beltT + fallT) + dist * e) / R;
+    });
     const g2 = parts.display.dc.getContext('2d');
     g2.fillStyle = '#0d0d0f'; g2.fillRect(0, 0, 512, 128);
     g2.font = font(F.mono, 52, { weight: 700 }); g2.fillStyle = COL.orange; g2.textBaseline = 'middle';
