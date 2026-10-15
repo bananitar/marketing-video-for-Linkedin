@@ -14,7 +14,7 @@ function build() {
   scene.background = new THREE.Color(STONE);
   scene.environment = studioEnvMap(); scene.environmentIntensity = 1.25;
   scene.add(sweep(STONE));
-  softKey(scene, { pos: [-300, 420, 300], target: [20, 60, 0], I: 3.4, radius: 26 });
+  softKey(scene, { pos: [-300, 420, 300], target: [80, 40, 40], I: 3.4, radius: 26, box: 420 });
   const rim = new THREE.DirectionalLight(0xdfe8ff, 0.9); rim.position.set(350, 220, -260); scene.add(rim);
   scene.add(new THREE.HemisphereLight(0xfff8f0, 0x8a8278, 0.35));
   m = buildMachine2();
@@ -54,7 +54,7 @@ const SHOTS = [
   },
   // 3. Low on the conveyor, spheres riding out toward the lens
   (t) => {
-    cam.position.set(380, 70, 360); cam.lookAt(70, 112, 40);
+    cam.position.set(430, 175, 620); cam.lookAt(128, 82, 70);
     return (g) => {
       const ink = '#1E1C1A', M = 60;
       const a = [grot('Output: ', ink), news('identical.', C.orange)];

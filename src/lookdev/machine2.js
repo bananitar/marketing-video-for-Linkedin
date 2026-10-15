@@ -190,7 +190,10 @@ export function buildMachine2() {
         return;
       }
       // after landing: damped bounces while rolling forward and slightly sideways to a rest spot
-      const c2 = b - fallT, dist = 14 + ((n * 37) % 9) * 6, side = ((n * 53) % 7 - 3) * 6, T = 1.4;
+      // each sphere gets its own spot in a packed pile (hex grid), filled front to back
+      const idx = n + 24, per = 6, row = Math.floor(idx / per), col = idx % per;
+      const dist = 16 + row * 12.2, side = (col - (per - 1) / 2) * 14.2 + (row % 2) * 7.1 - zLane;
+      const c2 = b - fallT, T = 1.4;
       const k = Math.min(1, c2 / T), e = 1 - Math.pow(1 - k, 3);
       const bounce = Math.abs(Math.sin(c2 * 14)) * 9 * Math.exp(-c2 * 6);
       const x0 = xEnd + v * fallT;
