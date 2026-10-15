@@ -5,7 +5,8 @@
 // grey spheres out. Call update(t) every frame. Units: cm, floor at y = 0.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { F, font } from '../lib.js';
+import { F, font, rng } from '../lib.js';
+import { BallSim } from '../physics.js';
 
 export const COL = { body: '#ECE6DC', graphite: '#2A2A2D', orange: '#E4472A', metal: '#C8C5BF', rubber: '#1B1B1D', sphere: '#8F8D89' };
 const satin = (c, r = 0.42) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c), roughness: r, clearcoat: 0.35, clearcoatRoughness: 0.35 });
@@ -27,6 +28,25 @@ function gearGeometry(R, teeth, depth, hole = 0.25) {
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.4, bevelThickness: 0.4, bevelSegments: 2, curveSegments: 6 });
   g.translate(0, 0, -depth / 2);
   return g;
+}
+
+// Conveyor-local simulation (x along the belt, floor at y = -34).
+function simulateConveyor(c, V) {
+  const R = 7, L = c.L, top = 3.6, FL = -34;
+  const sim = new BallSim({ R, restitution: 0.3, friction: 0.06, rolling: 2.4, hz: 240 });
+  sim.plane([0, 1, 0], FL);                                         // floor
+  sim.box([-L / 2, -2.5, -13], [L / 2, top, 13]);                   // belt bed (rounded end via box collider)
+  for (const x of [-L / 2 + 12, L / 2 - 12]) for (const z of [-10, 10]) sim.box([x - 2, FL, z - 2], [x + 2, -2.5, z + 2]); // legs
+  sim.box([-L / 2 - 120, FL, -80], [-L / 2 - 4, 120, 60]);          // the machine itself (balls can't roll back under it)
+  // the moving belt drags whatever rests on it
+  sim.forces.push((i, p, v, t, dt) => {
+    if (p.y < top + R + 1.5 && p.y > top && Math.abs(p.x) < L / 2 - 1 && Math.abs(p.z) < 13) {
+      const k = Math.min(1, 14 * dt); v.x += (V - v.x) * k; v.z *= 1 - 6 * dt;
+    }
+  });
+  const r = rng(91);
+  c.riders.forEach((s) => sim.add(-L / 2 + 9, top + R + 0.3, (r() - 0.5) * 3, V * 0.6, 0, (r() - 0.5) * 4, s.userData.t0));
+  return sim.record(-14, 9, 30);
 }
 
 export function buildMachine2() {
@@ -170,35 +190,18 @@ export function buildMachine2() {
     const c = parts.conveyor, v = 26; // cm/s
     c.btex.offset.x = -((t * v) / 8) % 1;
     c.rollers.forEach((ro) => { ro.rotation.y = -t * v / 3; });
-    // Belt -> drop off the end -> bounce -> roll -> rest on the floor (a growing pile).
-    const R = 7, yBelt = 10.6, yFloor = -34 + R, xStart = -c.L / 2 + 9, xEnd = c.L / 2 - 2, beltT = (xEnd - xStart) / v;
-    const fallT = Math.sqrt(2 * (yBelt - yFloor) / 980);
-    c.riders.forEach((s) => {
-      const { t0, n } = s.userData, a = t - t0;
-      if (a < 0) { s.visible = false; return; }
+    // Real physics: spheres ride the belt, tip off the end, bounce, roll and
+    // knock into each other on the floor — the heap forms on its own.
+    if (!c.track) c.track = simulateConveyor(c, v);
+    const smp = c.track.at(t), q = new THREE.Quaternion();
+    c.riders.forEach((s, i) => {
+      if (i >= smp.B.p.length) { s.visible = false; return; }
       s.visible = true;
-      const zLane = ((n * 7) % 5 - 2) * 1.4;
-      if (a < beltT) {                                   // riding the belt (ejected from the slot: scales up)
-        const x = xStart + v * a, k = Math.min(1, a / 0.18);
-        s.position.set(x, yBelt - (1 - k) * 4, zLane); s.scale.setScalar(0.4 + 0.6 * k); s.rotation.z = -(v * a) / R;
-        return;
-      }
-      s.scale.setScalar(1);
-      const b = a - beltT;
-      if (b < fallT) {                                   // falling off the end
-        s.position.set(xEnd + v * b, yBelt - 490 * b * b, zLane); s.rotation.z = -(v * (beltT + b)) / R;
-        return;
-      }
-      // after landing: damped bounces while rolling forward and slightly sideways to a rest spot
-      // each sphere gets its own spot in a packed pile (hex grid), filled front to back
-      const idx = n + 24, per = 6, row = Math.floor(idx / per), col = idx % per;
-      const dist = 16 + row * 12.2, side = (col - (per - 1) / 2) * 14.2 + (row % 2) * 7.1 - zLane;
-      const c2 = b - fallT, T = 1.4;
-      const k = Math.min(1, c2 / T), e = 1 - Math.pow(1 - k, 3);
-      const bounce = Math.abs(Math.sin(c2 * 14)) * 9 * Math.exp(-c2 * 6);
-      const x0 = xEnd + v * fallT;
-      s.position.set(x0 + dist * e, yFloor + bounce, zLane + side * e);
-      s.rotation.z = -(v * (beltT + fallT) + dist * e) / R;
+      const A = i < smp.A.p.length ? smp.A : smp.B;
+      s.position.lerpVectors(A.p[i], smp.B.p[i], smp.u);
+      s.quaternion.copy(q.slerpQuaternions(A.q[i], smp.B.q[i], smp.u));
+      const age = t - s.userData.t0;            // ejected from the slot: grows in
+      s.scale.setScalar(age < 0.18 ? 0.4 + 0.6 * (age / 0.18) : 1);
     });
     const g2 = parts.display.dc.getContext('2d');
     g2.fillStyle = '#0d0d0f'; g2.fillRect(0, 0, 512, 128);
