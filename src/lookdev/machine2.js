@@ -35,9 +35,11 @@ function simulateConveyor(c, V) {
   const R = 7, L = c.L, top = 3.6, FL = -34;
   const sim = new BallSim({ R, restitution: 0.3, friction: 0.06, rolling: 2.4, hz: 240 });
   sim.plane([0, 1, 0], FL);                                         // floor
-  sim.box([-L / 2, -2.5, -13], [L / 2, top, 13]);                   // belt bed (rounded end via box collider)
-  for (const x of [-L / 2 + 12, L / 2 - 12]) for (const z of [-10, 10]) sim.box([x - 2, FL, z - 2], [x + 2, -2.5, z + 2]); // legs
-  sim.box([-L / 2 - 120, FL, -80], [-L / 2 - 4, 120, 60]);          // the machine itself (balls can't roll back under it)
+  sim.box([-L / 2, -2.5, -13], [L / 2, top, 13]);                   // belt bed
+  for (const x of [-L / 2 + 56, L / 2 - 12]) for (const z of [-10, 10]) sim.box([x - 2, FL, z - 2], [x + 2, -2.5, z + 2]); // legs
+  sim.box([-L / 2 - 120, FL, -80], [-L / 2 + 30, -2.5, 80]);        // the machine below the belt
+  sim.box([-L / 2 - 4, top + 18, -20], [-L / 2 + 37, top + 30, 20]);  // tunnel roof
+  for (const sz of [-1, 1]) sim.box([-L / 2 - 4, top, sz > 0 ? 15 : -20], [-L / 2 + 37, top + 22, sz > 0 ? 20 : -15]); // tunnel walls
   // the moving belt drags whatever rests on it
   sim.forces.push((i, p, v, t, dt) => {
     if (p.y < top + R + 1.5 && p.y > top && Math.abs(p.x) < L / 2 - 1 && Math.abs(p.z) < 13) {
@@ -45,7 +47,7 @@ function simulateConveyor(c, V) {
     }
   });
   const r = rng(91);
-  c.riders.forEach((s) => sim.add(-L / 2 + 9, top + R + 0.3, (r() - 0.5) * 3, V * 0.6, 0, (r() - 0.5) * 4, s.userData.t0));
+  c.riders.forEach((s) => sim.add(-L / 2 + 9, top + R + 0.3, (r() - 0.5) * 1.2, V, 0, (r() - 0.5) * 4, s.userData.t0));
   return sim.record(-14, 9, 30);
 }
 
@@ -154,7 +156,9 @@ export function buildMachine2() {
 
   // Conveyor out of the front-right, carrying spheres
   const conv = new THREE.Group();
-  const L = 150;
+  const L = 120;
+  conv.position.set(BW / 2 + L / 2 - 30, 34, 14); // belt starts 30 cm inside the body
+  g.add(conv);
   const frame = box(L, 5, 26, 1.5, satin(COL.graphite, 0.45)); frame.position.y = 0; conv.add(frame);
   const bc = document.createElement('canvas'); bc.width = 64; bc.height = 64;
   const bg = bc.getContext('2d'); bg.fillStyle = '#1e1e20'; bg.fillRect(0, 0, 64, 64); bg.fillStyle = '#2c2c2f'; for (let x = 0; x < 64; x += 8) bg.fillRect(x, 0, 3, 64);
@@ -163,16 +167,30 @@ export function buildMachine2() {
   belt.position.y = 3; conv.add(belt);
   const rollers = [];
   for (const x of [-L / 2 + 4, L / 2 - 4]) { const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 24, 32), metal('#d8d5d0', 0.2))); ro.rotation.x = Math.PI / 2; ro.position.set(x, 2, 0); conv.add(ro); rollers.push(ro); }
-  for (const x of [-L / 2 + 12, L / 2 - 12]) for (const z of [-10, 10]) { const leg = box(4, 30, 4, 1, satin(COL.graphite, 0.5)); leg.position.set(x, -17, z); conv.add(leg); }
+  for (const x of [-L / 2 + 56, L / 2 - 12]) for (const z of [-10, 10]) { const leg = box(4, 30, 4, 1, satin(COL.graphite, 0.5)); leg.position.set(x, -17, z); conv.add(leg); }
   const riders = [];
-  // A pool of spheres, one ejected every 0.55 s. Each has a fixed spawn time, so
+  // A pool of spheres, one ejected every 0.7 s. Each has a fixed spawn time, so
   // its position is a pure function of t (deterministic across render processes).
-  for (let n = -24; n < 30; n++) { const s = sh(new THREE.Mesh(new THREE.SphereGeometry(7, 40, 28), sm)); s.userData.t0 = n * 0.55; s.userData.n = n; conv.add(s); riders.push(s); }
-  conv.position.set(BW / 2 + L / 2 - 30, 34, BD / 2 + 14); conv.rotation.y = -0.35;
-  g.add(conv);
-  // a slot in the body where the belt enters
-  const slot = box(30, 10, 4, 2, new THREE.MeshStandardMaterial({ color: '#0e0e10', roughness: 0.9 })); slot.position.set(BW / 2 - 18, 38, BD / 2 + 0.5); g.add(slot);
-  parts.conveyor = { conv, btex, rollers, riders, L };
+  for (let n = -19; n < 24; n++) { const s = sh(new THREE.Mesh(new THREE.SphereGeometry(7, 40, 28), sm)); s.userData.t0 = n * 0.7; s.userData.n = n; conv.add(s); riders.push(s); }
+    // The output port: an opening in the right side of the body, framed by a
+  // graphite collar and closed by a rubber strip curtain. The belt starts deep
+  // inside the machine; spheres push the strips open on their way out.
+  const FX = BW / 2 - conv.position.x, MX = FX + 6, HT = 3.6 + 18, HW = 15, hoodM = satin(COL.graphite, 0.42);
+  const portHole = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, HT - 2), new THREE.MeshStandardMaterial({ color: '#0b0b0d', roughness: 0.95 }));
+  portHole.rotation.y = Math.PI / 2; portHole.position.set(FX + 0.3, 2.6 + (HT - 2) / 2, 0); conv.add(portHole);
+  const cl = MX - FX + 1;
+  conv.add(at(box(cl, 4, HW * 2 + 7, 1.4, hoodM), FX + cl / 2 - 0.5, HT + 2, 0));
+  for (const sz of [-1, 1]) conv.add(at(box(cl, HT + 2, 3.5, 1.2, hoodM), FX + cl / 2 - 0.5, (HT + 2) / 2 + 0.5, sz * (HW + 1.75)));
+  conv.add(at(box(cl, 3, HW * 2 + 7, 1.2, hoodM), FX + cl / 2 - 0.5, 1.2, 0));
+  const runLight = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, HW * 2 - 2), new THREE.MeshBasicMaterial({ color: COL.orange, toneMapped: false }));
+  runLight.position.set(MX + 0.55, HT + 2, 0); conv.add(runLight);
+  const curtain = [], NS = 6, sw = (HW * 2 - 1) / NS;
+  for (let i = 0; i < NS; i++) {
+    const piv = new THREE.Group(); piv.position.set(MX - 1, HT - 0.4, -HW + 0.5 + sw * (i + 0.5));
+    const strip = sh(new THREE.Mesh(new RoundedBoxGeometry(0.7, HT - 4.4, sw - 0.5, 2, 0.3), satin(COL.rubber, 0.55)));
+    strip.position.y = -(HT - 4.4) / 2; piv.add(strip); conv.add(piv); curtain.push(piv);
+  }
+  parts.conveyor = { conv, btex, rollers, riders, L, curtain, MX, runLight };
 
   // LED strip under the window
   parts.leds = [];
@@ -200,8 +218,23 @@ export function buildMachine2() {
       const A = i < smp.A.p.length ? smp.A : smp.B;
       s.position.lerpVectors(A.p[i], smp.B.p[i], smp.u);
       s.quaternion.copy(q.slerpQuaternions(A.q[i], smp.B.q[i], smp.u));
-      const age = t - s.userData.t0;            // ejected from the slot: grows in
-      s.scale.setScalar(age < 0.18 ? 0.4 + 0.6 * (age / 0.18) : 1);
+    });
+    // Curtain strips are pushed open by the sphere passing through, then flap shut.
+    const R = 7;
+    c.curtain.forEach((piv) => {
+      let a = 0;
+      c.riders.forEach((s) => {
+        if (!s.visible) return;
+        const dx = s.position.x - c.MX, dz = Math.abs(s.position.z - piv.position.z);
+        const wz = Math.max(0, 1 - dz / (R + 3.5));
+        if (wz <= 0 || dx < -R - 1) return;
+        let k;
+        if (dx < R * 0.8) k = Math.min(1, (dx + R + 1) / (R * 1.8 + 1));            // riding up the sphere
+        else if (dx < R * 2.2) k = 1 - (dx - R * 0.8) / (R * 1.4);                   // sliding off its back
+        else { const tau = (dx - R * 2.2) / v; k = -0.35 * Math.sin(tau * 15) * Math.exp(-tau * 5); } // flap
+        if (Math.abs(k * wz) > Math.abs(a)) a = k * wz;
+      });
+      piv.rotation.z = a * 1.05;
     });
     const g2 = parts.display.dc.getContext('2d');
     g2.fillStyle = '#0d0d0f'; g2.fillRect(0, 0, 512, 128);

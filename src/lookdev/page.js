@@ -60,7 +60,7 @@ const SHOTS = [
       const a = [grot('Output: ', ink), news('identical.', C.orange)];
       const s = fitRuns(a, W * 0.7, -0.03), mm = measureRuns(a, s, -0.03);
       drawRuns(g, a, s, M - mm.left, 90 + mm.asc, -0.03);
-      caption(g, W - 240, 240, 'THROUGHPUT', '1 SPHERE / 0.5 s');
+      caption(g, W - 240, 240, 'THROUGHPUT', '1 SPHERE / 0.7 s');
     };
   },
 ];
